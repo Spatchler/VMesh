@@ -9,7 +9,7 @@ uint8_t Palette::addColour(const glm::vec3& pCol, float pDistance2) {
   if (pCol.x > 1.f || pCol.x < 0.f ||
       pCol.y > 1.f || pCol.y < 0.f ||
       pCol.z > 1.f || pCol.z < 0.f)
-    throw std::invalid_argument("rgb values have to be normalized");
+    throw std::invalid_argument(std::format("rgb values have to be normalized, values: {}, {}, {}", pCol.x, pCol.y, pCol.z));
 
   if (mColours.size() == 255) {
     uint8_t i = getClosestColour(pCol, false);

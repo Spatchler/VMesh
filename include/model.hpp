@@ -9,6 +9,11 @@
 #include <assimp/postprocess.h>
 
 namespace VMesh {
+  struct Node {
+    glm::mat4 mTransform;
+    uint mMeshIndex;
+  };
+
   class Model {
   public:
     Model() = default;
@@ -23,6 +28,7 @@ namespace VMesh {
   private:
     uint mTriCount = 0;
     std::vector<Mesh> mMeshes;
+    std::vector<Node> mNodes;
     std::string mDirectory;
     std::vector<Texture> mDiffuseMaps;
     void processNode(aiNode* pNode, const aiScene* pScene);
