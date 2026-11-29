@@ -9,7 +9,8 @@ Model::Model(const std::string& pPath) {
 void Model::load(const std::string& pPath, bool pShouldLoadTexture) {
   Assimp::Importer importer;
 
-  const aiScene* scene = importer.ReadFile(pPath, aiProcessPreset_TargetRealtime_Quality | aiProcess_Triangulate);
+  // const aiScene* scene = importer.ReadFile(pPath, aiProcessPreset_TargetRealtime_Quality | aiProcess_Triangulate);
+  const aiScene* scene = importer.ReadFile(pPath, aiProcess_Triangulate);
 
   if (!scene || scene->mFlags & AI_SCENE_FLAGS_INCOMPLETE || !scene->mRootNode)
     throw std::runtime_error(importer.GetErrorString());
