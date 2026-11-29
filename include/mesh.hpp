@@ -29,6 +29,14 @@ namespace VMesh {
     void addTri(const std::array<uint, 3>& pIndices);
     void addTriUnique(const std::array<Vertex, 3>& pVerts);
 
+    void setAABBMin(const glm::vec3& pMin);
+    void setAABBMax(const glm::vec3& pMax);
+    glm::vec3 getAABBMin();
+    glm::vec3 getAABBMax();
+
+    void reserveVertices(uint pCount);
+    void reserveIndices(uint pCount);
+
     uint getTriCount() const;
 
     const std::vector<Vertex>& getVertices();
@@ -37,6 +45,8 @@ namespace VMesh {
     uint mMatIndex;
     std::vector<Vertex> mVerts;
     std::vector<uint> mIndices;
+
+    glm::vec3 mAABBMin, mAABBMax;
 
     uint mTriCount = 0;
   };

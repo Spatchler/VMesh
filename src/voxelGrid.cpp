@@ -227,7 +227,7 @@ bool VoxelGrid::axistestZ0(const glm::vec3& pTranslatedTriPoint0, const glm::vec
   return false;
 }
 
-void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplete, float pAddColourDistance, bool pCreatePalette, Texture* pTex) {
+void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, float pAddColourDistance, bool pCreatePalette, Texture* pTex) {
   const std::vector<Vertex>& verts = pMesh.getVertices();
   const std::vector<uint>& indices = pMesh.getIndices();
 
@@ -240,6 +240,7 @@ void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplet
 
     for (uint8_t j = 0; j < 3; ++j) {
       points[j] = verts[indices[i*3+j]];
+      points[j].pos = glm::vec3(pTransform * glm::vec4(points[j].pos, 1.f));
       points[j].pos -= mOrigin;
       xp = xp && points[j].pos.x > mResolution;
       xn = xn && points[j].pos.x < 0;
@@ -258,11 +259,47 @@ void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplet
 }
 
 void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, bool pColoured, bool pCreatePalette, float pAddColourDistance) {
-  for (uint i = 0; i < pModel.getNumMeshes(); ++i) {
-    Mesh& m = pModel.getMesh(i);
-    Texture* t = NULL;
-    if (pColoured) t = &pModel.getDiffuseMap(m.getMatIndex());
-    DDAvoxelizeMesh(m, pTrisComplete, pAddColourDistance, pCreatePalette, t);
+  // Get smallest and largest positions in each axis of all vertices of all meshes of all nodes in the model scene
+  glm::vec3 smallest = glm::vec3(std::numeric_limits<float>::infinity());
+  glm::vec3 largest = glm::vec3(-std::numeric_limits<float>::infinity());
+  for (uint i = 0; i < pModel.getNumNodes(); ++i) {
+    ModelNode& node {pModel.getNode(i)};
+    for (uint mi: node.mMeshIndices) {
+      Mesh& m {pModel.getMesh(mi)};
+      // smallest = glm::min(smallest, node.mTransform * m.getAABBMin());
+      // largest = glm::max(largest, node.mTransform * m.getAABBMax());
+      const std::vector<Vertex>& verts {m.getVertices()};
+      for (const Vertex& vert: verts) {
+        glm::vec3 v {node.mTransform * glm::vec4(vert.pos, 1.f)};
+        smallest = glm::min(smallest, v);
+        largest = glm::max(largest, v);
+      }
+    }
+  }
+
+  // Create transformation matrix to fit model inside the grid
+  glm::mat4 vertexTransform(1.0f);
+  {
+    glm::mat4& m {vertexTransform};
+
+    if (mScaleMode == ScaleMode::stretch)
+      m = glm::scale(m, glm::vec3(mResolution-1, mResolution-1, mResolution-1) / (largest + (glm::vec3(0, 0, 0) - smallest)) );
+    else if (mScaleMode == ScaleMode::proportional) {
+      glm::vec3 vec(glm::vec3(mResolution-1, mResolution-1, mResolution-1) / (largest + (glm::vec3(0, 0, 0) - smallest)));
+      float v = std::min(vec.x, std::min(vec.y, vec.z));
+      m = glm::scale(m, {v, v, v});
+    }
+    m = glm::translate(m, glm::vec3(0, 0, 0) - smallest);
+  }
+  
+  // Voxelize all meshes of all nodes
+  for (uint i = 0; i < pModel.getNumNodes(); ++i) {
+    ModelNode& node {pModel.getNode(i)};
+    for (uint mi: node.mMeshIndices) {
+      Mesh& m {pModel.getMesh(mi)};
+      Texture* t {pColoured ? &pModel.getDiffuseMap(m.getMatIndex()) : nullptr};
+      DDAvoxelizeMesh(m, vertexTransform * node.mTransform, pTrisComplete, pAddColourDistance, pCreatePalette, t);
+    }
   }
 }
 
@@ -496,6 +533,10 @@ void VoxelGrid::setLogStream(std::ostream* pStream, std::mutex* pMutex) {
 
 void VoxelGrid::setUseMatrixBarycentricCompute(bool pState) {
   mIsUseMatrixBarycentricComp = pState;
+}
+
+void VoxelGrid::setScaleMode(ScaleMode pScaleMode) {
+  mScaleMode = pScaleMode;
 }
 
 void VoxelGrid::insert(uint64_t pIndex, uint8_t pCol) {

@@ -5,7 +5,7 @@ using namespace VMesh;
 Texture::Texture(std::string&& pPath, const std::array<aiTextureMapMode, 3>& pMapModes)
 :mPath(std::move(pPath)), mIsColour(false), mMapModes(pMapModes) {
   std::replace(mPath.begin(), mPath.end(), '\\', '/');
-  stbi_set_flip_vertically_on_load(true);
+  // stbi_set_flip_vertically_on_load(true);
   mData = stbi_load(mPath.c_str(), &mSize.x, &mSize.y, &mNrComponents, 4); // Force 4 channels
   mArea = mSize.x * mSize.y;
   if (!mData) {
@@ -14,22 +14,33 @@ Texture::Texture(std::string&& pPath, const std::array<aiTextureMapMode, 3>& pMa
   }
 }
 
-Texture::Texture(const aiTexture* pTex)
-:mIsColour(false) {
+Texture::Texture(const aiTexture* pTex, const std::array<aiTextureMapMode, 3>& pMapModes)
+:mIsColour(false), mMapModes(pMapModes) {
   if (pTex->mHeight == 0) { // Compressed
-    mData = stbi_load_from_memory(reinterpret_cast<const uint8_t*>(pTex->pcData), static_cast<int>(pTex->mWidth), &mSize.x, &mSize.y, &mNrComponents, 4);
+    mData = stbi_load_from_memory(reinterpret_cast<const uint8_t*>(pTex->pcData), pTex->mWidth, &mSize.x, &mSize.y, &mNrComponents, 4);
     mArea = mSize.x * mSize.y;
+
     if (!mData) {
       std::println("Embedded texture failed to load");
       stbi_image_free(mData);
+      return;
     }
   }
-  else std::println("Embedded textures failed to load");
-  // else if (pTex->mHeight > 0) { // Uncompressed
-  //   mSize.x = pTex->mWidth;
-  //   mSize.y = pTex->mHeight;
-  //   mData = memcpy pTex->pcData;
-  // }
+  else { // Uncompressed
+    mSize.x = pTex->mWidth;
+    mSize.y = pTex->mHeight;
+    mArea = mSize.x * mSize.y;
+    mNrComponents = 4;
+    uint size = mArea * 4;
+    mData = new uint8_t[size];
+    // Convert to RGBA as aiTexel uses BGRA or ARGB
+    for (uint i = 0; i < mArea; ++i) {
+      mData[i*4+0] = pTex->pcData[i].r;
+      mData[i*4+1] = pTex->pcData[i].g;
+      mData[i*4+2] = pTex->pcData[i].b;
+      mData[i*4+3] = pTex->pcData[i].a;
+    }
+  }
 }
 
 Texture::Texture(const glm::vec4& pColour)

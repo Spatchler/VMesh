@@ -31,6 +31,30 @@ void Mesh::addTriUnique(const std::array<Vertex, 3>& pVerts) {
   ++mTriCount;
 }
 
+void Mesh::setAABBMin(const glm::vec3& pMin) {
+  mAABBMin = pMin;
+}
+
+void Mesh::setAABBMax(const glm::vec3& pMax) {
+  mAABBMax = pMax;
+}
+
+glm::vec3 Mesh::getAABBMin() {
+  return mAABBMin;
+}
+
+glm::vec3 Mesh::getAABBMax() {
+  return mAABBMax;
+}
+
+void Mesh::reserveVertices(uint pCount) {
+  mVerts.reserve(pCount);
+}
+
+void Mesh::reserveIndices(uint pCount) {
+  mIndices.reserve(pCount);
+}
+
 uint Mesh::getTriCount() const {
   return mTriCount;
 }

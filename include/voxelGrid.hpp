@@ -42,6 +42,12 @@ namespace VMesh {
     uint32_t countsLen;
   };
 
+  enum class ScaleMode: uint8_t {
+    none,
+    stretch,
+    proportional
+  };
+
   class VoxelGrid {
   public:
     VoxelGrid(uint pResolution, glm::vec3 pOrigin = glm::vec3(0,0,0));
@@ -53,7 +59,8 @@ namespace VMesh {
 
     void IntersectVoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplete);
     void IntersectVoxelizeModel(Model& pMesh, std::atomic<uint64_t>* pTrisComplete);
-    void DDAvoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplete, float pAddColourDistance, bool pCreatePalette, Texture* pTex = nullptr);
+    // TODO: Use voxelization description possibly with bitsets/bitmasks
+    void DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, float pAddColourDistance, bool pCreatePalette, Texture* pTex = nullptr);
     void DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, bool pColoured, bool pCreatePalette, float pAddColourDistance);
 
     void writeToFile(std::string pPath);
@@ -66,6 +73,8 @@ namespace VMesh {
     void setLogStream(std::ostream* pStream, std::mutex* pMutex = nullptr);
 
     void setUseMatrixBarycentricCompute(bool pState);
+
+    void setScaleMode(ScaleMode pScaleMode);
 
     void insert(uint64_t pIndex, uint8_t pCol);
     void insert(const glm::uvec3& pPos, uint8_t pCol);
@@ -121,7 +130,8 @@ namespace VMesh {
     std::ostream* mLogStream;
     std::mutex* mLogMutex;
 
-    bool mIsUseMatrixBarycentricComp { false };
+    bool mIsUseMatrixBarycentricComp {false};
+    ScaleMode mScaleMode {ScaleMode::none};
 
     std::vector<uint8_t> mVoxelData;
     
