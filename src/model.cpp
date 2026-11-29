@@ -92,7 +92,10 @@ void Model::loadMaterials(const aiScene* pScene) {
       aiString path;
       std::array<aiTextureMapMode, 3> mapModes;
       mat->GetTexture(aiTextureType_DIFFUSE, j, &path, nullptr, nullptr, nullptr, nullptr, mapModes.data());
-      mDiffuseMaps.emplace_back(mDirectory + '/' + std::string(path.C_Str()), mapModes);
+      if (const aiTexture* embeddedTex = pScene->GetEmbeddedTexture(path.C_Str()))
+        mDiffuseMaps.emplace_back(embeddedTex);
+      else
+        mDiffuseMaps.emplace_back(mDirectory + '/' + std::string(path.C_Str()), mapModes);
     }
   }
 }

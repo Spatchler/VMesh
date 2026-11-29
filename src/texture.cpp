@@ -14,6 +14,22 @@ Texture::Texture(std::string&& pPath, const std::array<aiTextureMapMode, 3>& pMa
   }
 }
 
+Texture::Texture(const aiTexture* pTex) {
+  if (pTex->mHeight == 0) { // Compressed
+    mData = stbi_load_from_memory(reinterpret_cast<const uint8_t*>(pTex->pcData), static_cast<int>(pTex->mWidth), &mSize.x, &mSize.y, &mNrComponents, 4);
+    mArea = mSize.x * mSize.y;
+    if (!mData) {
+      std::println("Embedded texture failed to load");
+      stbi_image_free(mData);
+    }
+  }
+  // else if (pTex->mHeight > 0) { // Uncompressed
+  //   mSize.x = pTex->mWidth;
+  //   mSize.y = pTex->mHeight;
+  //   mData = memcpy pTex->pcData;
+  // }
+}
+
 Texture::Texture(const glm::vec4& pColour)
 :mIsColour(true), mColour(pColour) {
 }
