@@ -96,3 +96,21 @@ void Model::loadMaterials(const aiScene* pScene) {
     }
   }
 }
+
+glm::mat4 AItoGLMmat4(const aiMatrix4x4& p) {
+  glm::mat4 m;
+  m[0][0] = p.a1; m[1][0] = p.a2; m[2][0] = p.a3; m[3][0] = p.a4;
+  m[0][1] = p.b1; m[1][1] = p.b2; m[2][1] = p.b3; m[3][1] = p.b4;
+  m[0][2] = p.c1; m[1][2] = p.c2; m[2][2] = p.c3; m[3][2] = p.c4;
+  m[0][3] = p.d1; m[1][3] = p.d2; m[2][3] = p.d3; m[3][3] = p.d4;
+  return m;
+}
+
+glm::vec3 AItoGLMvec3(const aiVector3D& p) {
+  return glm::vec3(p.x, p.y, p.z);
+}
+
+glm::quat AItoGLMquat(const aiQuaternion& p) {
+  return glm::quat(p.w, p.x, p.y, p.z);
+}
+

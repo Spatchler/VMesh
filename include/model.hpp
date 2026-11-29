@@ -26,5 +26,8 @@ namespace VMesh {
     void processNode(aiNode* pNode, const aiScene* pScene);
     void processMesh(aiMesh* pMesh, const aiScene* pScene);
     void loadMaterials(const aiScene* pScene);
+    static glm::mat4 AItoGLMmat4(const aiMatrix4x4& p);
+    static glm::vec3 AItoGLMvec3(const aiVector3D& p);
+    static glm::quat AItoGLMquat(const aiQuaternion& p);
   };
 }
