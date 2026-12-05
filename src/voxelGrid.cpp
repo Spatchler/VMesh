@@ -227,7 +227,7 @@ bool VoxelGrid::axistestZ0(const glm::vec3& pTranslatedTriPoint0, const glm::vec
   return false;
 }
 
-void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, float pAddColourDistance, bool pCreatePalette, Texture* pTex) {
+void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, Texture* pTex) {
   const std::vector<Vertex>& verts = pMesh.getVertices();
   const std::vector<uint>& indices = pMesh.getIndices();
 
@@ -253,12 +253,12 @@ void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::a
     // Check if all points are to one side
     if (xp || xn || yp || yn || zp || zn) return;
 
-    DDAvoxelizeTriangle(points, pAddColourDistance, pCreatePalette, pTex);
+    DDAvoxelizeTriangle(points, pOptions, pTex);
     ++*pTrisComplete;
   }
 }
 
-void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, bool pColoured, bool pCreatePalette, float pAddColourDistance) {
+void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions) {
   // Get smallest and largest positions in each axis of all vertices of all meshes of all nodes in the model scene
   glm::vec3 smallest = glm::vec3(std::numeric_limits<float>::infinity());
   glm::vec3 largest = glm::vec3(-std::numeric_limits<float>::infinity());
@@ -282,9 +282,9 @@ void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComp
   {
     glm::mat4& m {vertexTransform};
 
-    if (mScaleMode == ScaleMode::stretch)
+    if (pOptions.scaleMode == ScaleMode::stretch)
       m = glm::scale(m, glm::vec3(mResolution-1, mResolution-1, mResolution-1) / (largest + (glm::vec3(0, 0, 0) - smallest)) );
-    else if (mScaleMode == ScaleMode::proportional) {
+    else if (pOptions.scaleMode == ScaleMode::proportional) {
       glm::vec3 vec(glm::vec3(mResolution-1, mResolution-1, mResolution-1) / (largest + (glm::vec3(0, 0, 0) - smallest)));
       float v = std::min(vec.x, std::min(vec.y, vec.z));
       m = glm::scale(m, {v, v, v});
@@ -297,8 +297,8 @@ void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComp
     ModelNode& node {pModel.getNode(i)};
     for (uint mi: node.mMeshIndices) {
       Mesh& m {pModel.getMesh(mi)};
-      Texture* t {pColoured ? &pModel.getDiffuseMap(m.getMatIndex()) : nullptr};
-      DDAvoxelizeMesh(m, vertexTransform * node.mTransform, pTrisComplete, pAddColourDistance, pCreatePalette, t);
+      Texture* t {pOptions.isBinary ? &pModel.getDiffuseMap(m.getMatIndex()) : nullptr};
+      DDAvoxelizeMesh(m, vertexTransform * node.mTransform, pTrisComplete, pOptions, t);
     }
   }
 }
@@ -531,14 +531,6 @@ void VoxelGrid::setLogStream(std::ostream* pStream, std::mutex* pMutex) {
   mLogStream = pStream;
 }
 
-void VoxelGrid::setUseMatrixBarycentricCompute(bool pState) {
-  mIsUseMatrixBarycentricComp = pState;
-}
-
-void VoxelGrid::setScaleMode(ScaleMode pScaleMode) {
-  mScaleMode = pScaleMode;
-}
-
 void VoxelGrid::insert(uint64_t pIndex, uint8_t pCol) {
   if (pIndex >= mVoxelData.size()) return;
   uint8_t& v = mVoxelData.at(pIndex);
@@ -551,13 +543,13 @@ void VoxelGrid::insert(const glm::uvec3& pPos, uint8_t pCol) {
   insert(zorder(pPos), pCol);
 }
 
-void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, float pAddColourDistance, bool pCreatePalette, Texture* pTex) {
+void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const VoxelizationOptions& pOptions, Texture* pTex) {
   // Check if all points are the same
   if (glm::floor(pVerts[0].pos) == glm::floor(pVerts[1].pos) && glm::floor(pVerts[0].pos) == glm::floor(pVerts[2].pos)) {
 
     uint8_t col = 1;
     if (pTex != nullptr) {
-      if (pCreatePalette) col = mPalette.addColour(pTex->sample(pVerts[0].texCoord), pAddColourDistance) + 1;
+      if (pOptions.isCreatePalette) col = mPalette.addColour(pTex->sample(pVerts[0].texCoord), pOptions.addColourDistance2) + 1;
       else col = mPalette.getClosestColour(pTex->sample(pVerts[0].texCoord)) + 1;
     }
 
@@ -602,7 +594,7 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, float pAddColo
   Triangle tri { pVerts, normal, absNormal, glm::mat3(1.f) };
 
   // Calculate barycentric matrix
-  if (mIsUseMatrixBarycentricComp) {
+  if (pOptions.isMatrixBarycentric) {
     const glm::vec3& A { pVerts[0].pos }, B { pVerts[1].pos }, C { pVerts[2].pos };
     glm::vec2 a2d, b2d, c2d, p2d;
     if (absNormal.x >= absNormal.y && absNormal.x >= absNormal.z) {
@@ -686,7 +678,7 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, float pAddColo
     glm::vec2 dir = l2Pos - l1Pos; // Dir from l1 to l2 intersection pPoints
     glm::vec2 dirInv = 1.f/dir;
     
-    drawLine2(dominantAxisIndex, dominantAxisValue, l1Pos, l2Pos, dir, dirInv, pCreatePalette, pAddColourDistance, pTex, tri);
+    drawLine2(dominantAxisIndex, dominantAxisValue, l1Pos, l2Pos, dir, dirInv, pOptions, pTex, tri);
   }
 }
 
@@ -779,57 +771,21 @@ void VoxelGrid::readMetaData(std::ifstream& pFin) {
   pFin.read(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
 }
 
-glm::vec3 VoxelGrid::computeBarycentric(const glm::vec3& pPoint, const Triangle& pTri) {
-  if (mIsUseMatrixBarycentricComp) {
-    glm::vec2 p2d;
-    if (pTri.absNormal.x >= pTri.absNormal.y && pTri.absNormal.x >= pTri.absNormal.z) {
-      p2d = glm::vec2(pPoint.y, pPoint.z);
-    } else if (pTri.absNormal.y >= pTri.absNormal.x && pTri.absNormal.y >= pTri.absNormal.z) {
-      p2d = glm::vec2(pPoint.x, pPoint.z);
-    } else {
-      p2d = glm::vec2(pPoint.x, pPoint.y);
-    }
-    glm::vec3 targetP = glm::vec3(p2d.x, p2d.y, 1.0f);
-    glm::vec3 barycentric = pTri.barycentricMat * targetP;
-    return barycentric;
+glm::vec3 VoxelGrid::computeBarycentricMatrix(const glm::vec3& pPoint, const Triangle& pTri) {
+  glm::vec2 p2d;
+  if (pTri.absNormal.x >= pTri.absNormal.y && pTri.absNormal.x >= pTri.absNormal.z) {
+    p2d = glm::vec2(pPoint.y, pPoint.z);
+  } else if (pTri.absNormal.y >= pTri.absNormal.x && pTri.absNormal.y >= pTri.absNormal.z) {
+    p2d = glm::vec2(pPoint.x, pPoint.z);
+  } else {
+    p2d = glm::vec2(pPoint.x, pPoint.y);
   }
+  glm::vec3 targetP = glm::vec3(p2d.x, p2d.y, 1.0f);
+  glm::vec3 barycentric = pTri.barycentricMat * targetP;
+  return barycentric;
+}
 
-  // glm::vec3 barycentric;
-  // // Tri 1
-  // glm::vec3 e1 { pPoint - pTri.verts[1].pos };
-  // glm::vec3 e2 { pPoint - pTri.verts[2].pos };
-  // glm::vec3 normal { glm::cross(e1, e2) };
-  // barycentric.x = 0.5f * glm::length(normal);
-  // // Tri 2
-  // e1 = pPoint - pTri.verts[0].pos;
-  // e2 = pPoint - pTri.verts[2].pos;
-  // normal = glm::cross(e1, e2);
-  // barycentric.y = 0.5f * glm::length(normal);
-  // // Divide by large tri area
-  // e1 = pTri.verts[2].pos - pTri.verts[0].pos;
-  // e2 = pTri.verts[1].pos - pTri.verts[0].pos;
-  // normal = glm::cross(e1, e2);
-  // float area = 0.5f * glm::length(normal);
-  // barycentric.x /= area;
-  // barycentric.y /= area;
-  // barycentric.z = 1.f - barycentric.x - barycentric.y;
-  // return barycentric;
-
-  // Method 2
-
-  // // Calculate the determinant (denominator) of the transformation matrix
-  // double det { (pVerts[1].pos.y - pVerts[2].pos.y) * (pVerts[0].pos.x - pVerts[2].pos.x) + (pVerts[2].pos.x - pVerts[1].pos.x) * (pVerts[0].pos.y - pVerts[2].pos.y) };
-  //
-  // // Handle degenerate triangle case (vertices are collinear or identical)
-  // if (det == 0.0) return glm::vec3(0);
-  //
-  // glm::vec3 barycentric;
-  //
-  // barycentric.x = ((pVerts[1].pos.y - pVerts[2].pos.y) * (pPoint.x - pVerts[2].pos.x) + (pVerts[2].pos.x - pVerts[1].pos.x) * (pPoint.y - pVerts[2].pos.y)) / det;
-  // barycentric.y = ((pVerts[2].pos.y - pVerts[0].pos.y) * (pPoint.x - pVerts[2].pos.x) + (pVerts[0].pos.x - pVerts[2].pos.x) * (pPoint.y - pVerts[2].pos.y)) / det;
-  // barycentric.z = 1.0 - barycentric.x - barycentric.y;
-
-  // Method 3
+glm::vec3 VoxelGrid::computeBarycentricCramer(const glm::vec3& pPoint, const Triangle& pTri) {
   const glm::vec3& a { pTri.verts[0].pos }, b { pTri.verts[1].pos }, c { pTri.verts[2].pos };
   glm::vec3 v0 { c - a }, v1 { b - a }, v2 { pPoint - a };
 
@@ -871,8 +827,8 @@ glm::vec3 VoxelGrid::computeBarycentric(const glm::vec3& pPoint, const Triangle&
   return barycentric;
 }
 
-glm::vec2 VoxelGrid::computeTexCoord(const glm::vec3& pPoint, const Triangle& pTri) {
-  glm::vec3 barycentric { computeBarycentric(pPoint, pTri) };
+glm::vec2 VoxelGrid::computeTexCoord(const glm::vec3& pPoint, const Triangle& pTri, bool pIsMatrixBarycentric) {
+  glm::vec3 barycentric { pIsMatrixBarycentric ? computeBarycentricCramer(pPoint, pTri) : computeBarycentricMatrix(pPoint, pTri) };
   glm::vec2 texCoord;
   texCoord = barycentric.x * pTri.verts[0].texCoord;
   texCoord += barycentric.y * pTri.verts[1].texCoord;
@@ -880,24 +836,24 @@ glm::vec2 VoxelGrid::computeTexCoord(const glm::vec3& pPoint, const Triangle& pT
   return texCoord;
 }
 
-uint8_t VoxelGrid::sample(const glm::vec3& pPoint, const Triangle& pTri, bool pCreatePalette, float pAddColourDistance, Texture* pTex) {
+uint8_t VoxelGrid::sample(const glm::vec3& pPoint, const Triangle& pTri, const VoxelizationOptions& pOptions, Texture* pTex) {
   uint8_t col {1};
   if (pTex != nullptr) {
-    glm::vec2 texCoord { computeTexCoord(pPoint, pTri) };
+    glm::vec2 texCoord { computeTexCoord(pPoint, pTri, pOptions.isMatrixBarycentric) };
     glm::vec4 sample { pTex->sample(texCoord) };
     if (sample.w == 0.f) return 0;
     // glm::vec2 texCoord = glm::vec2(pPoint.x, pPoint.z) / glm::vec2(mResolution);
-    if (pCreatePalette) col = mPalette.addColour(glm::vec3(sample), pAddColourDistance) + 1;
+    if (pOptions.isCreatePalette) col = mPalette.addColour(glm::vec3(sample), pOptions.addColourDistance2) + 1;
     else col = mPalette.getClosestColour(glm::vec3(sample)) + 1;
   }
   return col;
 }
 
-void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, const glm::vec2& pStart, const glm::vec2& pEnd, const glm::vec2& pDir, const glm::vec2& pDirInv, bool pCreatePalette, float pAddColourDistance, Texture* pTex, const Triangle& pTri) {
+void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, const glm::vec2& pStart, const glm::vec2& pEnd, const glm::vec2& pDir, const glm::vec2& pDirInv, const VoxelizationOptions& pOptions, Texture* pTex, const Triangle& pTri) {
   // std::println("Started drawLine2");
   glm::vec3 v { toVec3(pDominantAxisValue, pStart.x, pStart.y, pDominantAxisIndex) };
 
-  insert(v, sample(v, pTri, pCreatePalette, pAddColourDistance, pTex));
+  insert(v, sample(v, pTri, pOptions, pTex));
 
   glm::vec2 voxelPos { glm::floor(pStart) };
 
@@ -913,7 +869,7 @@ void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, 
     if (plane1 == pEnd.x && plane2 == pEnd.y) { // If the destination point lies exactly on the planes we increment both x and y
       voxelPos += glm::sign(pDirInv);
       v = voxelPos == glm::floor(pEnd) ? toVec3(pDominantAxisValue, pEnd.x, pEnd.y, pDominantAxisIndex) : toVec3(pDominantAxisValue, voxelPos.x, voxelPos.y, pDominantAxisIndex);
-      insert(v, sample(v, pTri, pCreatePalette, pAddColourDistance, pTex));
+      insert(v, sample(v, pTri, pOptions, pTex));
       break;
     }
     
@@ -924,7 +880,7 @@ void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, 
     else         voxelPos.y += glm::sign(pDirInv.y);
 
     v = voxelPos == glm::floor(pEnd) ? toVec3(pDominantAxisValue, pEnd.x, pEnd.y, pDominantAxisIndex) : toVec3(pDominantAxisValue, voxelPos.x, voxelPos.y, pDominantAxisIndex);
-    insert(v, sample(v, pTri, pCreatePalette, pAddColourDistance, pTex));
+    insert(v, sample(v, pTri, pOptions, pTex));
   }
 
   // std::println("Started");

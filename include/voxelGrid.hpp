@@ -48,6 +48,12 @@ namespace VMesh {
     proportional
   };
 
+  struct VoxelizationOptions {
+    bool isBinary {true}, isCreatePalette {true}, isMatrixBarycentric {false};
+    float addColourDistance2 {0.1f};
+    ScaleMode scaleMode {ScaleMode::proportional};
+  };
+
   class VoxelGrid {
   public:
     VoxelGrid(uint pResolution, glm::vec3 pOrigin = glm::vec3(0,0,0));
@@ -59,9 +65,8 @@ namespace VMesh {
 
     void IntersectVoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplete);
     void IntersectVoxelizeModel(Model& pMesh, std::atomic<uint64_t>* pTrisComplete);
-    // TODO: Use voxelization description possibly with bitsets/bitmasks
-    void DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, float pAddColourDistance, bool pCreatePalette, Texture* pTex = nullptr);
-    void DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, bool pColoured, bool pCreatePalette, float pAddColourDistance);
+    void DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, Texture* pTex = nullptr);
+    void DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions);
 
     void writeToFile(std::string pPath);
     void writeToFileCompressed(std::string pPath, CompressedVoxelData_t& pCompressedVoxelData);
@@ -72,14 +77,10 @@ namespace VMesh {
 
     void setLogStream(std::ostream* pStream, std::mutex* pMutex = nullptr);
 
-    void setUseMatrixBarycentricCompute(bool pState);
-
-    void setScaleMode(ScaleMode pScaleMode);
-
     void insert(uint64_t pIndex, uint8_t pCol);
     void insert(const glm::uvec3& pPos, uint8_t pCol);
 
-    void DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, float pAddColourDistance, bool pCreatePalette, Texture* pTex = nullptr);
+    void DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const VoxelizationOptions& pOptions, Texture* pTex = nullptr);
 
     bool isOctreeOctantAllSame(const uint64_t& pIndex, uint pSize);
 
@@ -119,19 +120,17 @@ namespace VMesh {
     void readMetaData(std::ifstream& pFin);
 
     // Point and triangle vertices all in world space
-    glm::vec3 computeBarycentric(const glm::vec3& pPoint, const Triangle& pTri);
-    glm::vec2 computeTexCoord(const glm::vec3& pPoint, const Triangle& pTri);
-    uint8_t sample(const glm::vec3& pPoint, const Triangle& pTri, bool pCreatePalette, float pAddColourDistance, Texture* pTex);
+    glm::vec3 computeBarycentricMatrix(const glm::vec3& pPoint, const Triangle& pTri);
+    glm::vec3 computeBarycentricCramer(const glm::vec3& pPoint, const Triangle& pTri);
+    glm::vec2 computeTexCoord(const glm::vec3& pPoint, const Triangle& pTri, bool pIsMatrixBarycentric);
+    uint8_t sample(const glm::vec3& pPoint, const Triangle& pTri, const VoxelizationOptions& pOptions, Texture* pTex);
 
     static glm::vec3 toVec3(float a, float b, float c, uint8_t pDominantAxisIndex);
 
-    void drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, const glm::vec2& pStart, const glm::vec2& pEnd, const glm::vec2& pDir, const glm::vec2& pDirInv, bool pCreatePalette, float pAddColourDistance, Texture* pTex, const Triangle& pTri);
+    void drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, const glm::vec2& pStart, const glm::vec2& pEnd, const glm::vec2& pDir, const glm::vec2& pDirInv, const VoxelizationOptions& pOptions, Texture* pTex, const Triangle& pTri);
 
     std::ostream* mLogStream;
     std::mutex* mLogMutex;
-
-    bool mIsUseMatrixBarycentricComp {false};
-    ScaleMode mScaleMode {ScaleMode::none};
 
     std::vector<uint8_t> mVoxelData;
     
