@@ -8,6 +8,7 @@
 #include <memory>
 
 #include "voxelGrid.hpp"
+#include "tasks.hpp"
 
 namespace VMesh {
   struct OctreeMetadata {
@@ -40,6 +41,7 @@ namespace VMesh {
   class Octree {
   public:
     Octree(uint pResolution, OctreeNodePalette* pPalette);
+    Octree(Model& pModel, uint pResolution,  uint pSubdivisionLevel, const VoxelizationOptions& pVoxelizationOptions, std::shared_ptr<Palette> pPalette, std::shared_ptr<Tasks::Task>& pTask);
     Octree(VoxelGrid& pGrid, OctreeNodePalette* pPalette, std::atomic<uint64_t>* pCompletedCount = nullptr);
 
     void attach(Octree& pOctree, const glm::uvec3& pOrigin);
@@ -48,7 +50,7 @@ namespace VMesh {
 
     uint getResolution();
 
-    void write(std::string pPath, std::vector<std::array<uint32_t, 8>>& pIndices);
+    void write(std::string pPath, std::vector<std::array<uint32_t, 8>>& pIndices); // TODO: This function needs to be changed, possibly made static
 
     void generateNode();
 
@@ -56,8 +58,8 @@ namespace VMesh {
     static uint toChildIndex(const glm::uvec3& pPos);
     static glm::uvec3 toChildPos(uint8_t pIndex);
 
-    uint mResolution;
+    uint mResolution {0};
     std::vector<std::shared_ptr<OctreeNode>> mNodes;
-    OctreeNodePalette* mPalette; // TODO: Use shared ptr instead of raw ptr
+    OctreeNodePalette* mPalette {nullptr}; // TODO: Use shared ptr instead of raw ptr
   };
 }

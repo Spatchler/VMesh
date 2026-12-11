@@ -31,12 +31,72 @@ OctreeNodePalette::OctreeNodePalette(uint pSize) {
 void OctreeNodePalette::resize(uint pSize) {
   // mPalette.erase(mPalette.begin() + pSize + 1, mPalette.end());
   mNodes.resize(pSize + 1);
-  for (uint i = 0; i <= pSize; ++i) 
+  for (uint i = 0; i <= pSize; ++i)
     mNodes[i]->index = std::numeric_limits<uint32_t>::max() - pSize + i + 1;
 }
 
 Octree::Octree(uint pResolution, OctreeNodePalette* pPalette)
 :mResolution(pResolution), mPalette(pPalette) {
+}
+
+Octree::Octree(Model& pModel, uint pResolution, uint pSubdivisionLevel, const VoxelizationOptions& pVoxelizationOptions, std::shared_ptr<Palette> pPalette, std::shared_ptr<Tasks::Task>& pTask)
+:mResolution(pResolution), mPalette(new OctreeNodePalette{255}) {
+  uint subdivisionSize {pResolution >> pSubdivisionLevel};
+  uint numSubdivisions {pResolution / subdivisionSize};
+  numSubdivisions = numSubdivisions * numSubdivisions * numSubdivisions;
+  uint subdimensions {1u << pSubdivisionLevel};
+  uint subdivision {};
+
+  VoxelGrid grid {subdivisionSize};
+  grid.mPalette = pPalette;
+
+  std::shared_ptr<Tasks::SpinnerTask> subdivisionTask {std::make_shared<Tasks::SpinnerTask>(std::format("Subdivision: 0/{}", numSubdivisions))};
+  std::shared_ptr<Tasks::ProgressBarTask> voxelizingTask {std::make_shared<Tasks::ProgressBarTask>("Voxelizing", nullptr, 0, 30, 1)};
+  std::shared_ptr<Tasks::ProgressBarTask> octreeTask {std::make_shared<Tasks::ProgressBarTask>("Generating SVO", nullptr, 0, 30, 7)};
+  subdivisionTask->addSubTask(voxelizingTask);
+  subdivisionTask->addSubTask(octreeTask);
+  pTask->addSubTask(subdivisionTask);
+
+  for (glm::uvec3 o {0}; o.x < subdimensions; ++o.x) for (o.y = 0; o.y < subdimensions; ++o.y) for (o.z = 0; o.z < subdimensions; ++o.z, ++subdivision) {
+    subdivisionTask->setName(std::format("Subdivision: {}/{}", subdivision+1, numSubdivisions));
+    subdivisionTask->reset();
+    voxelizingTask->reset();
+    octreeTask->reset();
+    subdivisionTask->begin();
+
+    grid.clear();
+    glm::uvec3 origin {o * subdivisionSize};
+    grid.setOrigin(origin);
+
+    std::atomic<uint64_t> trisComplete {0ull};
+    voxelizingTask->setCounter(&trisComplete);
+    voxelizingTask->setTotal(pModel.getTriCount());
+    voxelizingTask->begin();
+
+    grid.DDAvoxelizeModel(pModel, &trisComplete, pVoxelizationOptions);
+
+    voxelizingTask->complete(true);
+
+    if (grid.getVoxelCount() == 0) {
+      octreeTask->begin();
+      octreeTask->complete(true);
+      subdivisionTask->complete(true);
+      continue;
+    }
+
+    grid.setOrigin();
+    std::atomic<uint64_t> completedCount {0ull};
+    octreeTask->setCounter(&completedCount);
+    octreeTask->setTotal(grid.getMaxDepth() * grid.getVolume());
+    octreeTask->begin();
+    
+    Octree svo(grid, mPalette, &completedCount);
+    attach(svo, origin);
+
+    octreeTask->complete(true);
+    subdivisionTask->complete(true);
+  }
+  // mPalette->resize(pPalette->size() + 1);
 }
 
 Octree::Octree(VoxelGrid& pGrid, OctreeNodePalette* pPalette, std::atomic<uint64_t>* pCompletedCount)

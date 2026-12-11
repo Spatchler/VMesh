@@ -297,7 +297,7 @@ void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComp
     ModelNode& node {pModel.getNode(i)};
     for (uint mi: node.mMeshIndices) {
       Mesh& m {pModel.getMesh(mi)};
-      Texture* t {pOptions.isBinary ? &pModel.getDiffuseMap(m.getMatIndex()) : nullptr};
+      Texture* t {pOptions.isBinary ? nullptr : &pModel.getDiffuseMap(m.getMatIndex())};
       DDAvoxelizeMesh(m, vertexTransform * node.mTransform, pTrisComplete, pOptions, t);
     }
   }
@@ -434,7 +434,7 @@ void VoxelGrid::loadFromVoxFile(const std::filesystem::path& pPath) {
     c.x = scene->palette.color[i].r / 255.f;
     c.y = scene->palette.color[i].g / 255.f;
     c.z = scene->palette.color[i].b / 255.f;
-    mPalette.addColour(c, -1);
+    mPalette->addColour(c, -1);
   }
 
   // std::println("Vox scene contains {} layers, {} groups, {} instances and {} models", scene->num_layers, scene->num_groups, scene->num_instances, scene->num_models);
@@ -549,8 +549,8 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
 
     uint8_t col = 1;
     if (pTex != nullptr) {
-      if (pOptions.isCreatePalette) col = mPalette.addColour(pTex->sample(pVerts[0].texCoord), pOptions.addColourDistance2) + 1;
-      else col = mPalette.getClosestColour(pTex->sample(pVerts[0].texCoord)) + 1;
+      if (pOptions.isCreatePalette) col = mPalette->addColour(pTex->sample(pVerts[0].texCoord), pOptions.addColourDistance2) + 1;
+      else col = mPalette->getClosestColour(pTex->sample(pVerts[0].texCoord)) + 1;
     }
 
     insert(glm::floor(pVerts[0].pos), col);
@@ -758,7 +758,7 @@ void VoxelGrid::init() {
 
 void VoxelGrid::writeMetaData(std::ofstream& pFout) {
   pFout.write(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
-  uint8_t paletteSize = mPalette.size();
+  uint8_t paletteSize = mPalette->size();
   pFout.write(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
   pFout.write(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
 }
@@ -767,7 +767,7 @@ void VoxelGrid::readMetaData(std::ifstream& pFin) {
   pFin.read(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
   uint8_t paletteSize;
   pFin.read(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
-  for (uint i = 0; i < paletteSize; ++i) mPalette.addColour(glm::vec3(0.f), -1);
+  for (uint i = 0; i < paletteSize; ++i) mPalette->addColour(glm::vec3(0.f), -1);
   pFin.read(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
 }
 
@@ -843,8 +843,8 @@ uint8_t VoxelGrid::sample(const glm::vec3& pPoint, const Triangle& pTri, const V
     glm::vec4 sample { pTex->sample(texCoord) };
     if (sample.w == 0.f) return 0;
     // glm::vec2 texCoord = glm::vec2(pPoint.x, pPoint.z) / glm::vec2(mResolution);
-    if (pOptions.isCreatePalette) col = mPalette.addColour(glm::vec3(sample), pOptions.addColourDistance2) + 1;
-    else col = mPalette.getClosestColour(glm::vec3(sample)) + 1;
+    if (pOptions.isCreatePalette) col = mPalette->addColour(glm::vec3(sample), pOptions.addColourDistance2) + 1;
+    else col = mPalette->getClosestColour(glm::vec3(sample)) + 1;
   }
   return col;
 }

@@ -97,7 +97,7 @@ namespace VMesh {
 
     static uint64_t zorder(const glm::uvec3& pPos);
 
-    Palette mPalette;
+    std::shared_ptr<Palette> mPalette {std::make_shared<Palette>()};
 
     std::mutex mDefaultLogMutex;
     std::stringstream mDefaultLogStream;
