@@ -98,7 +98,7 @@ Octree::Octree(Model& pModel, uint pResolution, uint pSubdivisionLevel, const Vo
     timer.start();
     Octree svo(grid, mPalette, &completedCount);
     attach(svo, origin);
-    totalOctreeGenerationTime += time.getTime();
+    totalOctreeGenerationTime += timer.getTime();
 
     octreeTask->complete(true);
     subdivisionTask->complete(true);
