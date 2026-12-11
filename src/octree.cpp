@@ -57,6 +57,9 @@ Octree::Octree(Model& pModel, uint pResolution, uint pSubdivisionLevel, const Vo
   subdivisionTask->addSubTask(octreeTask);
   pTask->addSubTask(subdivisionTask);
 
+  std::chrono::duration<double> totalVoxelizationTime, totalOctreeGenerationTime;
+  Timer timer;
+
   for (glm::uvec3 o {0}; o.x < subdimensions; ++o.x) for (o.y = 0; o.y < subdimensions; ++o.y) for (o.z = 0; o.z < subdimensions; ++o.z, ++subdivision) {
     subdivisionTask->setName(std::format("Subdivision: {}/{}", subdivision+1, numSubdivisions));
     subdivisionTask->reset();
@@ -73,7 +76,9 @@ Octree::Octree(Model& pModel, uint pResolution, uint pSubdivisionLevel, const Vo
     voxelizingTask->setTotal(pModel.getTriCount());
     voxelizingTask->begin();
 
+    timer.start();
     grid.DDAvoxelizeModel(pModel, &trisComplete, pVoxelizationOptions);
+    totalVoxelizationTime += timer.getTime();
 
     voxelizingTask->complete(true);
 
@@ -90,8 +95,10 @@ Octree::Octree(Model& pModel, uint pResolution, uint pSubdivisionLevel, const Vo
     octreeTask->setTotal(grid.getMaxDepth() * grid.getVolume());
     octreeTask->begin();
     
+    timer.start();
     Octree svo(grid, mPalette, &completedCount);
     attach(svo, origin);
+    totalOctreeGenerationTime += time.getTime();
 
     octreeTask->complete(true);
     subdivisionTask->complete(true);
