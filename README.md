@@ -2,6 +2,8 @@
 
 A C++ library for CPU DDA based triangle mesh voxelization. I also plan to make a GPU version with OpenCL.
 
+Details on the CLI: [VMesh-CLI](https://github.com/Spatchler/VMesh/tree/main/cli)
+
 ### Dependencies:
 * glm
 * assimp
@@ -13,5 +15,5 @@ Install dependencies with your system package manager e.g. `# pacman -S glm stb 
 Place `ogt_vox.h` in `dependencies/include`
 
 ### Build:
-`premake5 gmake && make config=dist`
+`premake5 gmake && make config=release`
 

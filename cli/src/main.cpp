@@ -20,13 +20,12 @@ using namespace Colours;
 std::string po::option_description::format_name() const {
   if (!m_short_name.empty()) {
     return m_long_names.empty()
-      ? std::string(std::format("{}{}{}{}{}{}{}", fg::green, style::bold, m_short_name, style::reset, fg::green, style::bold, style::reset))
+      ? std::string(std::format("{}{}{}{}{}{}{}", fg::green, style::bold, m_short_name, style::reset, style::bold, fg::green, style::reset))
       : std::string(std::format("{}{}{}{}, {}{}--{}{}", fg::green, style::bold, m_short_name, style::reset, fg::green, style::bold, *m_long_names.begin(), style::reset));
   }
   // return std::string("\e[32;1m--").append(*m_long_names.begin()).append("\e[0m");
   return std::string(std::format("{}{}--{}{}{}{}{}", fg::green, style::bold, *m_long_names.begin(), style::reset, fg::green, style::bold, style::reset));
-  /*                                                                          ^^^^^^^^^^^^^
-     These are required to ensure there are always the same number of invisible characters so padding is correct */
+  // Extra ansi escapes are required to ensure there are always the same number of invisible characters so padding is correct
 }
 
 void format_one(std::ostream& os, const po::option_description& opt, unsigned first_column_width, unsigned line_length) {
@@ -42,7 +41,7 @@ void format_one(std::ostream& os, const po::option_description& opt, unsigned fi
       for (unsigned pad = first_column_width; pad > 0; --pad)
         os.put(' ');
     } else {
-      for(unsigned pad = 60 - static_cast<unsigned>(ss.str().size()) - 1; pad > 0; --pad)
+      for(unsigned pad = 63 - static_cast<unsigned>(ss.str().size()) - 1; pad > 0; --pad)
         os.put(' ');
       os.put('-');
     }
@@ -56,10 +55,10 @@ void format_one(std::ostream& os, const po::option_description& opt, unsigned fi
     boost::tokenizer<boost::char_separator<char>> tok(opt.description(), boost::char_separator<char>(" ", "", boost::keep_empty_tokens));
     for(boost::tokenizer<boost::char_separator<char>>::iterator beg=tok.begin(); beg!=tok.end();++beg) {
       // if (ss.str().size() > 45) {
-      if (ss.str().size() > 35) {
+      if (ss.str().size() > 34) {
         ss << "\n";
         os << ss.str();
-        for(unsigned pad = 38; pad > 0; --pad)
+        for(unsigned pad = 37; pad > 0; --pad)
         // for(unsigned pad = 5; pad > 0; --pad)
           os.put(' ');
         ss.str(std::string());
@@ -108,7 +107,7 @@ int main(int argc, char** argv) {
   // - Parse args -
   // ##############
 
-  po::options_description visibleOptions("Options", 100, 40);
+  po::options_description visibleOptions("Options", 100, 30);
   visibleOptions.add_options()
     ("help,h", "produce help message")
     ("verbose,v", po::bool_switch(&isVerbose), "verbose output (at the moment this option does nothing)")
