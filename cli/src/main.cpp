@@ -18,7 +18,7 @@ namespace po = boost::program_options;
 std::string po::option_description::format_name() const {
   if (!m_short_name.empty()) {
     return m_long_names.empty()
-      ? std::string("\e[32;1m").append(m_short_name).append("\e[0m\e[32;1m\e[0m")
+      ? std::string("{}{}{}{}{}{}{}", Tasks::getStyle(fg::green), Tasks::getStyle(style::bold), m_short_name, Tasks::getStyle(style::reset)("\e[0m\e[32;1m\e[0m")
       : std::string("\e[32;1m").append(m_short_name).append("\e[0m,\e[32;1m --").append(*m_long_names.begin()).append("\e[0m");
   }
   // return std::string("\e[32;1m--").append(*m_long_names.begin()).append("\e[0m");
@@ -71,7 +71,7 @@ void format_one(std::ostream& os, const po::option_description& opt, unsigned fi
 
 void po::options_description::print(std::ostream& os, unsigned width) const {
   if (!m_caption.empty())
-    os << "\e[34;1m" << m_caption << "\e[0m:\n";
+    os << fg::blue << style::bold << m_caption << style::reset << fg::reset << ":\n";
 
   if (!width)
     width = get_option_column_width();
