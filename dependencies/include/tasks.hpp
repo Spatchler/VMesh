@@ -1,6 +1,6 @@
 #pragma once
 
-#include "rang.hpp"
+#include "colours.hpp"
 
 #include <print>
 #include <chrono>
@@ -11,7 +11,7 @@
 #include <mutex>
 #include <string>
 
-using namespace rang;
+using namespace Colours;
 
 /* ○
  * →
@@ -51,12 +51,6 @@ namespace Tasks {
   protected:
     std::string mName;
   };
-
-  inline std::string getStyle(style pStyle) { return std::format("\033[{}m", static_cast<int>(pStyle)); }
-  inline std::string getStyle(fg pStyle)    { return std::format("\033[{}m", static_cast<int>(pStyle)); }
-  inline std::string getStyle(bg pStyle)    { return std::format("\033[{}m", static_cast<int>(pStyle)); }
-  inline std::string getStyle(fgB pStyle)   { return std::format("\033[{}m", static_cast<int>(pStyle)); }
-  inline std::string getStyle(bgB pStyle)   { return std::format("\033[{}m", static_cast<int>(pStyle)); }
 
   class Task {
   public:
@@ -157,8 +151,8 @@ namespace Tasks {
       mCompletedText =
         pSuccess
         // ? std::format("{}✔{} {}", getStyle(fg::green), getStyle(fg::reset), text)
-        ? std::format("{}✓{} {}", getStyle(fg::green), getStyle(fg::reset), text)
-        : std::format("{}✖{} {}", getStyle(fg::red), getStyle(fg::reset), text);
+        ? std::format("{}✓{} {}", fg::green, fg::reset, text)
+        : std::format("{}✖{} {}", fg::red, fg::reset, text);
     }
 
     void reset() {
@@ -197,7 +191,7 @@ namespace Tasks {
     }
   protected:
     void tickImpl() override {
-      mText = std::format("{}{}{} {}...", getStyle(fg::magenta), mSpinnerStates[++mSpinnerStateIndex % mSpinnerStates.size()], getStyle(fg::reset), mName);
+      mText = std::format("{}{}{} {}...", fg::magenta, mSpinnerStates[++mSpinnerStateIndex % mSpinnerStates.size()], fg::reset, mName);
     }
 
     uint8_t mSpinnerStateIndex {0};
@@ -236,7 +230,7 @@ namespace Tasks {
       double barPercent = percent * mBarWidth;
       // double barPercent {mCounter == nullptr ? 0 : mCounter->load() * mBarMultiplier};
       int iBarPercent {static_cast<int>(barPercent)};
-      mText = std::format("{}{}{} {} {}% {} {} / {}", getStyle(fg::magenta), mSpinnerStates[++mSpinnerStateIndex % mSpinnerStates.size()], getStyle(fg::reset), mName, ipercent, getBar(iBarPercent, barPercent), mCounter->load(), mTotal);
+      mText = std::format("{}{}{} {} {}% {} {} / {}", fg::magenta, mSpinnerStates[++mSpinnerStateIndex % mSpinnerStates.size()], fg::reset, mName, ipercent, getBar(iBarPercent, barPercent), mCounter->load(), mTotal);
     }
 
     std::string getBar(int pIPercent, double pDPercent) {
@@ -247,20 +241,20 @@ namespace Tasks {
       // std::array<std::string, 7> partial {"⣀","⣄","⣤","⣦","⣶","⣷","⣿"};
       // std::string partial {"░▒▓█"};
       std::string bar {""};
-      bar += getStyle(fg::magenta);
+      bar += fg::magenta;
       for (uint i = 0; i <= pIPercent; ++i)
         bar += partial.back();
         // bar += "━";
         // bar += "█";
         // bar += "￭";
       if (pIPercent != mBarWidth) bar += partial.at(std::min((double)partial.size() - 1, std::ceil(diff * partial.size())));
-      bar += getStyle(fg::reset);
+      bar += fg::reset;
       for (uint i = pIPercent; i < mBarWidth - 1; ++i)
         bar += partial.at(0);
         // bar += "━";
         // bar += "░";
         // bar += "・";
-      bar += getStyle(fg::reset);
+      bar += fg::reset;
       return bar;
     }
 

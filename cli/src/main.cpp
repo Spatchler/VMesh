@@ -15,14 +15,16 @@
 
 namespace po = boost::program_options;
 
+using namespace Colours;
+
 std::string po::option_description::format_name() const {
   if (!m_short_name.empty()) {
     return m_long_names.empty()
-      ? std::string("{}{}{}{}{}{}{}", Tasks::getStyle(fg::green), Tasks::getStyle(style::bold), m_short_name, Tasks::getStyle(style::reset)("\e[0m\e[32;1m\e[0m")
-      : std::string("\e[32;1m").append(m_short_name).append("\e[0m,\e[32;1m --").append(*m_long_names.begin()).append("\e[0m");
+      ? std::string(std::format("{}{}{}{}{}{}{}", fg::green, style::bold, m_short_name, style::reset, fg::green, style::bold, style::reset))
+      : std::string(std::format("{}{}{}{}, {}{}--{}{}", fg::green, style::bold, m_short_name, style::reset, fg::green, style::bold, *m_long_names.begin(), style::reset));
   }
   // return std::string("\e[32;1m--").append(*m_long_names.begin()).append("\e[0m");
-  return std::string("\e[32;1m--").append(*m_long_names.begin()).append("\e[0m\e[32;1m\e[0m");
+  return std::string(std::format("{}{}--{}{}{}{}{}", fg::green, style::bold, *m_long_names.begin(), style::reset, fg::green, style::bold, style::reset));
   /*                                                                          ^^^^^^^^^^^^^
      These are required to ensure there are always the same number of invisible characters so padding is correct */
 }
@@ -100,7 +102,7 @@ int main(int argc, char** argv) {
   VMesh::VoxelizationOptions voxelizationOptions;
   std::string in, out, outputFormat, palettePath, scaleMode, addColourDistanceStr;
 
-  const std::string completedText {std::format("{}✓{} Complete", Tasks::getStyle(fg::green), Tasks::getStyle(fg::reset))};
+  const std::string completedText {std::format("{}✓{} Complete", fg::green, fg::reset)};
 
   // ##############
   // - Parse args -
@@ -151,7 +153,7 @@ int main(int argc, char** argv) {
   
   // Help
   if (vm.count("help")) {
-    std::println("\e[34;1mUsage\e[0m: \e[35;1mvmesh\e[39m [\e[32mOPTIONS\e[39m] [\e[32mSOURCE\e[39m] [\e[32mDEST\e[39m(optional)]\e[0m\n\nMesh voxelizer\n");
+    std::println("{}{}Usage{}: {}{}vmesh{} [{}OPTIONS{}] [{}SOURCE{}] [{}DEST{}(optional)]{}\n\nMesh voxelizer\n", fg::blue, style::bold, style::reset, fg::magenta, style::bold, fg::reset, fg::green, fg::reset, fg::green, fg::reset, fg::green, fg::reset, style::reset);
     std::cout << visibleOptions;
     return 0;
   }
