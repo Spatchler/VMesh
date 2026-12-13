@@ -120,8 +120,10 @@ namespace Tasks {
       mAllText = mText;
       for (int i {0}; i < mSubTasks.size(); ++i) {
         mSubTasks[i]->tick();
+        mAllText += fgB::black;
         mAllText += "\n  │ ";
         for (uint j {0}; j < mDepth; ++j) mAllText += "  │ ";
+        mAllText += fg::reset;
         mAllText += mSubTasks[i]->getText();
       }
     }
@@ -262,7 +264,7 @@ namespace Tasks {
         // bar += "█";
         // bar += "￭";
       if (pIPercent != mBarWidth) bar += partial.at(std::min((double)partial.size() - 1, std::ceil(diff * partial.size())));
-      bar += fg::reset;
+      bar += fgB::black;
       for (uint i = pIPercent; i < mBarWidth - 1; ++i)
         bar += partial.at(0);
         // bar += "━";
