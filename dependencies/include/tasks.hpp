@@ -251,11 +251,9 @@ namespace Tasks {
 
     std::string getBar(int pIPercent, double pDPercent) {
       double diff {pDPercent - static_cast<double>(pIPercent)};
-      // std::array<char, 4> partial {'░','▒','▓','█'};
       // std::array<std::string, 4> partial {"░","▒","▓","█"};
       std::array<std::string, 2> partial {"─", "━"};
       // std::array<std::string, 7> partial {"⣀","⣄","⣤","⣦","⣶","⣷","⣿"};
-      // std::string partial {"░▒▓█"};
       std::string bar {""};
       bar += fg::magenta;
       for (uint i = 0; i <= pIPercent; ++i)

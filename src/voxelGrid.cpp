@@ -251,7 +251,7 @@ void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::a
     }
 
     // Check if all points are to one side
-    if (xp || xn || yp || yn || zp || zn) return;
+    if (xp || xn || yp || yn || zp || zn) continue;
 
     DDAvoxelizeTriangle(points, pOptions, pTex);
     ++*pTrisComplete;
@@ -259,38 +259,17 @@ void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::a
 }
 
 void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions) {
-  // Get smallest and largest positions in each axis of all vertices of all meshes of all nodes in the model scene
-  glm::vec3 smallest = glm::vec3(std::numeric_limits<float>::infinity());
-  glm::vec3 largest = glm::vec3(-std::numeric_limits<float>::infinity());
-  for (uint i = 0; i < pModel.getNumNodes(); ++i) {
-    ModelNode& node {pModel.getNode(i)};
-    for (uint mi: node.mMeshIndices) {
-      Mesh& m {pModel.getMesh(mi)};
-      // smallest = glm::min(smallest, node.mTransform * m.getAABBMin());
-      // largest = glm::max(largest, node.mTransform * m.getAABBMax());
-      const std::vector<Vertex>& verts {m.getVertices()};
-      for (const Vertex& vert: verts) {
-        glm::vec3 v {node.mTransform * glm::vec4(vert.pos, 1.f)};
-        smallest = glm::min(smallest, v);
-        largest = glm::max(largest, v);
-      }
-    }
-  }
-
-  // Create transformation matrix to fit model inside the grid
   glm::mat4 vertexTransform(1.0f);
-  {
-    glm::mat4& m {vertexTransform};
-
-    if (pOptions.scaleMode == ScaleMode::stretch)
-      m = glm::scale(m, glm::vec3(mResolution-1, mResolution-1, mResolution-1) / (largest + (glm::vec3(0, 0, 0) - smallest)) );
-    else if (pOptions.scaleMode == ScaleMode::proportional) {
-      glm::vec3 vec(glm::vec3(mResolution-1, mResolution-1, mResolution-1) / (largest + (glm::vec3(0, 0, 0) - smallest)));
-      float v = std::min(vec.x, std::min(vec.y, vec.z));
-      m = glm::scale(m, {v, v, v});
-    }
-    m = glm::translate(m, glm::vec3(0, 0, 0) - smallest);
+  const uint& scaleRes = pOptions.scaleResolution == 0 ? mResolution : pOptions.scaleResolution;
+  // Create transformation matrix to fit model inside the grid
+  if (pOptions.scaleMode == ScaleMode::stretch)
+    vertexTransform = glm::scale(vertexTransform, glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin())) );
+  else if (pOptions.scaleMode == ScaleMode::proportional) {
+    glm::vec3 vec(glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin())));
+    float v = std::min(vec.x, std::min(vec.y, vec.z));
+    vertexTransform = glm::scale(vertexTransform, {v, v, v});
   }
+  vertexTransform = glm::translate(vertexTransform, glm::vec3(0, 0, 0) - pModel.getAABBmin());
   
   // Voxelize all meshes of all nodes
   for (uint i = 0; i < pModel.getNumNodes(); ++i) {
@@ -926,9 +905,9 @@ uint64_t VoxelGrid::zorder(const glm::uvec3& pPos) {
   static const uint64_t B[] = {0x00000000FF0000FF, 0x000000F00F00F00F,
                                0x00000C30C30C30C3, 0X0000249249249249};
   static const int S[] =  {16, 8, 4, 2}; 
-  static const uint64_t MAXINPUT = 65536;
+  static const uint64_t maxInput = 65536;
 
-  assert( (x < MAXINPUT) && (y < MAXINPUT) && (z < MAXINPUT) );
+  // if ((x >= maxInput) || (y >= maxInput) || (z >= maxInput)) throw std::runtime_error("zorder too large");
 
   x = (x | (x << S[0])) & B[0];
   x = (x | (x << S[1])) & B[1];

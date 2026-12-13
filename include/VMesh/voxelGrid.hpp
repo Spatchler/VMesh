@@ -52,6 +52,7 @@ namespace VMesh {
     bool isBinary {true}, isCreatePalette {true}, isMatrixBarycentric {false};
     float addColourDistance2 {0.1f};
     ScaleMode scaleMode {ScaleMode::proportional};
+    uint scaleResolution {0u};
   };
 
   class VoxelGrid {

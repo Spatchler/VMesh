@@ -24,34 +24,23 @@ void Model::load(const std::string& pPath, bool pShouldLoadTexture) {
     processMesh(scene->mMeshes[i], scene);
 
   processNode(scene->mRootNode, scene, glm::mat4(1.f));
-}
 
-Texture& Model::getDiffuseMap(uint i) {
-  return mDiffuseMaps[i];
-}
-
-uint Model::getTriCount() {
-  return mTriCount;
-}
-
-uint Model::getNumMeshes() {
-  return mMeshes.size();
-}
-
-uint Model::getNumNodes() {
-  return mNodes.size();
-}
-
-Mesh& Model::getMesh(uint i) {
-  return mMeshes.at(i);
-}
-
-ModelNode& Model::getNode(uint i) {
-  return mNodes.at(i);
-}
-
-void Model::release() {
-  for (auto& i: mDiffuseMaps) i.release();
+  // Calculate AABB
+  mAABBmin = glm::vec3(std::numeric_limits<float>::infinity());
+  mAABBmax = glm::vec3(-std::numeric_limits<float>::infinity());
+  for (ModelNode& node: mNodes) {
+    for (uint i: node.mMeshIndices) {
+      Mesh& m {mMeshes.at(i)};
+      // mAABBmin = glm::min(mAABBmin, node.mTransform * m.getAABBMin());
+      // mAABBmax = glm::max(mAABBmax, node.mTransform * m.getAABBMax());
+      const std::vector<Vertex>& verts {m.getVertices()};
+      for (const Vertex& vert: verts) {
+        glm::vec3 v {node.mTransform * glm::vec4(vert.pos, 1.f)};
+        mAABBmin = glm::min(mAABBmin, v);
+        mAABBmax = glm::max(mAABBmax, v);
+      }
+    }
+  }
 }
 
 void Model::processNode(aiNode* pNode, const aiScene* pScene, const glm::mat4& pParentTransform) {

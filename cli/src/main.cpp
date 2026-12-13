@@ -233,6 +233,8 @@ int main(int argc, char** argv) {
   }
   
   // Resolution
+  voxelizationOptions.scaleResolution = resolution;
+
   if (outputFormat == "vm8" && (!resolution || resolution & (resolution - 1))) {
     std::println("Octree resolution has to be a power of 2");
     return 1;

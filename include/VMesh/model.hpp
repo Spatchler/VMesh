@@ -21,15 +21,19 @@ namespace VMesh {
     Model() = default;
     Model(const std::string& pPath);
     void load(const std::string& pPath, bool pShouldLoadTexture = false);
-    Texture& getDiffuseMap(uint i);
-    uint getTriCount();
-    uint getNumMeshes();
-    uint getNumNodes();
-    Mesh& getMesh(uint i);
-    ModelNode& getNode(uint i);
+    Texture& getDiffuseMap(uint i) { return mDiffuseMaps.at(i); }
+    uint getTriCount() { return mTriCount; }
+    uint getNumMeshes() { return mMeshes.size(); }
+    uint getNumNodes() { return mNodes.size(); }
+    Mesh& getMesh(uint i) { return mMeshes.at(i); }
+    ModelNode& getNode(uint i) { return mNodes.at(i); }
 
-    void release();
+    glm::vec3 getAABBmin() { return mAABBmin; }
+    glm::vec3 getAABBmax() { return mAABBmax; }
+
+    void release() { for (auto& i: mDiffuseMaps) i.release(); }
   private:
+    glm::vec3 mAABBmin, mAABBmax;
     uint mTriCount {0};
     std::vector<Mesh> mMeshes;
     std::vector<ModelNode> mNodes;
