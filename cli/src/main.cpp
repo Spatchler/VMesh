@@ -372,6 +372,7 @@ int main(int argc, char** argv) {
 
     std::shared_ptr<Tasks::Task> octreeTask {std::make_shared<Tasks::Task>("Generating octree")};
     taskList.addTask(octreeTask);
+    octreeTask->begin();
     VMesh::Octree octree{model, resolution, subdivisionlevel, voxelizationOptions, palette, octreeTask};
     octreeTask->complete(true);
 

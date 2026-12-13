@@ -83,9 +83,22 @@ namespace Tasks {
     }
 
     void addSubTask(const std::shared_ptr<Task>& pTask) {
-      std::lock_guard<std::mutex> lock(mSubTasksMutex);
+      pTask->attach(mDepth + 1);
+      std::scoped_lock lock(mSubTasksMutex);
       mSubTasks.emplace_back(pTask);
       pTask->setLineWidth(mLineWidth - 4);
+    }
+
+    void attach(uint pDepth) {
+      std::scoped_lock lock(mAttachMtx);
+      if (mAttached) throw std::runtime_error("Cannot attache an already attached task");
+      mDepth = pDepth;
+      mAttached = true;
+    }
+
+    void detach() {
+      std::scoped_lock lock(mAttachMtx);
+      mAttached = false;
     }
 
     uint getNumLines() {
@@ -100,25 +113,15 @@ namespace Tasks {
       mTimer.start();
     }
 
-    void tick(std::vector<bool>& pIsLast) {
+    void tick() {
       if (mIsComplete) mText = mCompletedText;
       else if (!mIsStarted) mText = "○ " + mName;
       else tickImpl();
       mAllText = mText;
-      // mAllText = "→" + mText;
-      if (mSubTasks.size() == 0) return;
-      for (int i = 0; i < mSubTasks.size(); ++i) {
-        pIsLast.emplace_back(i == mSubTasks.size()-1);
-        mSubTasks[i]->tick(pIsLast);
-        pIsLast.pop_back();
-        // mAllText += "\n";
-        // mAllText += pIsLast[0] ? "     " : " │   ";
-        // for (uint j = 1; j < pIsLast.size(); ++j) mAllText += pIsLast[j] ? "    " : "│   ";
-        // mAllText +=
-        //   i == mSubTasks.size()-1
-        //   ? std::format("{}└{} {}", getStyle(fgB::gray), getStyle(fg::reset), mSubTasks[i]->getText())
-        //   : std::format("{}├{} {}", getStyle(fgB::gray), getStyle(fg::reset), mSubTasks[i]->getText());
+      for (int i {0}; i < mSubTasks.size(); ++i) {
+        mSubTasks[i]->tick();
         mAllText += "\n  │ ";
+        for (uint j {0}; j < mDepth; ++j) mAllText += "  │ ";
         mAllText += mSubTasks[i]->getText();
       }
     }
@@ -158,25 +161,36 @@ namespace Tasks {
     void reset() {
       mIsComplete = false;
     }
+
+    static void globalTick() {
+      mDots = mStates[++mStateIndex/8 % mStates.size()];
+    }
   protected:
     virtual std::string getCompletedText(bool pSuccess) {
       return mName;
     }
 
     virtual void tickImpl() {
-      mText = std::format("{}...", mName);
+      mText = std::format("{}→{} {}{}", fg::magenta, fg::reset, mName, mDots);
     }
     std::string mName;
     std::string mText;
     std::vector<std::shared_ptr<Task>> mSubTasks;
     uint mLineWidth {100};
+
+    static const std::string& getDots() {
+      return mDots;
+    }
   private:
-    std::mutex mSubTasksMutex;
-    std::string mCompletedText;
+    inline static std::string mDots;
+    inline static uint8_t mStateIndex {0};
+    inline static const std::vector<std::string> mStates {"   ", ".  ", ".. ", "..."};
+    std::mutex mSubTasksMutex, mAttachMtx;
+    std::string mCompletedText, mAllText;
     std::chrono::duration<double> mCompletedTime;
-    std::atomic<bool> mIsComplete {false};
-    std::atomic<bool> mIsStarted {false};
-    std::string mAllText;
+    std::atomic<bool> mIsComplete {false}, mIsStarted {false};
+    bool mAttached {false};
+    uint mDepth {};
     Timer mTimer;
   };
 
@@ -191,11 +205,11 @@ namespace Tasks {
     }
   protected:
     void tickImpl() override {
-      mText = std::format("{}{}{} {}...", fg::magenta, mSpinnerStates[++mSpinnerStateIndex % mSpinnerStates.size()], fg::reset, mName);
+      mText = std::format("{}{}{} {}{}", fg::magenta, mSpinnerStates[++mSpinnerStateIndex % mSpinnerStates.size()], fg::reset, mName, getDots());
     }
 
     uint8_t mSpinnerStateIndex {0};
-    std::vector<std::string> mSpinnerStates {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
+    inline static std::vector<std::string> mSpinnerStates {"⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"};
   };
 
   class ProgressBarTask: public SpinnerTask {
@@ -277,6 +291,7 @@ namespace Tasks {
     }
 
     void addTask(const std::shared_ptr<Task>& pTask) {
+      pTask->attach(0);
       std::lock_guard<std::mutex> lock(mTasksMutex);
       mTasks.emplace_back(pTask);
       pTask->setLineWidth(mLineWidth);
@@ -301,14 +316,12 @@ namespace Tasks {
       if (mTasks.size() == 0) return;
       moveCursorUp(mPreviousNumLines);
       mPreviousNumLines = 1;
+      Task::globalTick();
       for (uint i = 0; i < mTasks.size(); ++i) {
         auto& j {mTasks[i]};
         j->lockSubTasks();
-        std::vector isLast {i == mTasks.size()-1};
-        j->tick(isLast);
+        j->tick();
         std::lock_guard<std::mutex> lock2(mLogMutex);
-        // if (i == mTasks.size() - 1) std::println(" └ {}", j->getText());
-        // else std::println(" ├ {}", j->getText());
         std::println("{}", j->getText());
         mPreviousNumLines += j->getNumLines();
         j->unlockSubTasks();
