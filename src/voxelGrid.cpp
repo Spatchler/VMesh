@@ -828,7 +828,7 @@ glm::vec3 VoxelGrid::computeBarycentricCramer(const glm::vec3& pPoint, const Tri
 }
 
 glm::vec2 VoxelGrid::computeTexCoord(const glm::vec3& pPoint, const Triangle& pTri, bool pIsMatrixBarycentric) {
-  glm::vec3 barycentric { pIsMatrixBarycentric ? computeBarycentricCramer(pPoint, pTri) : computeBarycentricMatrix(pPoint, pTri) };
+  glm::vec3 barycentric { pIsMatrixBarycentric ? computeBarycentricMatrix(pPoint, pTri) : computeBarycentricCramer(pPoint, pTri) };
   glm::vec2 texCoord;
   texCoord = barycentric.x * pTri.verts[0].texCoord;
   texCoord += barycentric.y * pTri.verts[1].texCoord;

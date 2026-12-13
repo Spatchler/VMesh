@@ -16,7 +16,7 @@ namespace VMesh {
     Palette();
 
     uint8_t addColour(const glm::vec3& pCol, float pDistance2 = 0.f);
-    uint8_t getClosestColour(const glm::vec3& pCol, bool pShouldLock = true);
+    uint8_t getClosestColour(const glm::vec3& pCol);
     glm::vec3 getColour(uint8_t pIndex);
 
     uint size();

@@ -12,7 +12,7 @@ uint8_t Palette::addColour(const glm::vec3& pCol, float pDistance2) {
     throw std::invalid_argument(std::format("rgb values have to be normalized, values: {}, {}, {}", pCol.x, pCol.y, pCol.z));
 
   if (mColours.size() == 255) {
-    uint8_t i = getClosestColour(pCol, false);
+    uint8_t i = getClosestColour(pCol);
     addColourToList(i, pCol);
     return i;
   }
@@ -29,7 +29,7 @@ uint8_t Palette::addColour(const glm::vec3& pCol, float pDistance2) {
   return mColours.size() - 1;
 }
 
-uint8_t Palette::getClosestColour(const glm::vec3& pCol, bool pShouldLock) {
+uint8_t Palette::getClosestColour(const glm::vec3& pCol) {
   float minDist2 = 1.f;
   uint8_t minDist2Index = 0;
   for (uint i = 0; i < mColours.size(); ++i) {
