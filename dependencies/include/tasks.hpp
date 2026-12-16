@@ -301,20 +301,20 @@ namespace Tasks {
       mUpdateFrequency_ms = pF;
     }
 
-    void begin() {
-      auto job = [this]() {
+    void begin(bool pShouldMoveCursor = true) {
+      auto job = [this](bool pShouldMoveCursor) {
         for (; !this->mIsComplete.load();) {
           std::this_thread::sleep_for(std::chrono::milliseconds(this->mUpdateFrequency_ms.load()));
-          this->tickPrint();
+          this->tickPrint(pShouldMoveCursor);
         }
       };
-      mLogThread = new std::thread(job);
+      mLogThread = new std::thread(job, pShouldMoveCursor);
     }
 
-    void tickPrint() {
+    void tickPrint(bool pShouldMoveCursor = true) {
       std::lock_guard<std::mutex> lock1(mTasksMutex);
       if (mTasks.size() == 0) return;
-      moveCursorUp(mPreviousNumLines);
+      if (pShouldMoveCursor) moveCursorUp(mPreviousNumLines);
       mPreviousNumLines = 1;
       Task::globalTick();
       for (uint i = 0; i < mTasks.size(); ++i) {

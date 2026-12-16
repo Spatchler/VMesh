@@ -537,20 +537,20 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
   }
 
   // Find dominant axis
-  // glm::vec3 minPoint = glm::min(pVerts[0].pos, glm::min(pVerts[1].pos, pVerts[2].pos));
-  // glm::vec3 maxPoint = glm::max(pVerts[0].pos, glm::max(pVerts[1].pos, pVerts[2].pos));
-  // glm::vec3 boxSize = maxPoint - minPoint;
+  glm::vec3 minPoint = glm::min(pVerts[0].pos, glm::min(pVerts[1].pos, pVerts[2].pos));
+  glm::vec3 maxPoint = glm::max(pVerts[0].pos, glm::max(pVerts[1].pos, pVerts[2].pos));
+  glm::vec3 boxSize = maxPoint - minPoint;
 
   glm::vec3 normal = glm::cross(pVerts[1].pos - pVerts[0].pos, pVerts[2].pos - pVerts[0].pos);
   glm::vec3 absNormal = glm::abs(normal);
 
   uint8_t dominantAxisIndex = 0;
-  if ((absNormal.x <= absNormal.y) && (absNormal.x <= absNormal.z))      dominantAxisIndex = 0;
-  else if ((absNormal.y <= absNormal.x) && (absNormal.y <= absNormal.z)) dominantAxisIndex = 1;
-  else if ((absNormal.z <= absNormal.x) && (absNormal.z <= absNormal.y)) dominantAxisIndex = 2;
-  // if ((boxSize.x >= boxSize.y) && (boxSize.x >= boxSize.z))      dominantAxisIndex = 0;
-  // else if ((boxSize.y >= boxSize.x) && (boxSize.y >= boxSize.z)) dominantAxisIndex = 1;
-  // else if ((boxSize.z >= boxSize.x) && (boxSize.z >= boxSize.y)) dominantAxisIndex = 2;
+  // if ((absNormal.x <= absNormal.y) && (absNormal.x <= absNormal.z))      dominantAxisIndex = 0;
+  // else if ((absNormal.y <= absNormal.x) && (absNormal.y <= absNormal.z)) dominantAxisIndex = 1;
+  // else if ((absNormal.z <= absNormal.x) && (absNormal.z <= absNormal.y)) dominantAxisIndex = 2;
+  if ((boxSize.x >= boxSize.y) && (boxSize.x >= boxSize.z))      dominantAxisIndex = 0;
+  else if ((boxSize.y >= boxSize.x) && (boxSize.y >= boxSize.z)) dominantAxisIndex = 1;
+  else if ((boxSize.z >= boxSize.x) && (boxSize.z >= boxSize.y)) dominantAxisIndex = 2;
   std::array<uint8_t, 2> nonDominantAxisIndices;
   nonDominantAxisIndices[0] = (dominantAxisIndex + 1) % 3;
   nonDominantAxisIndices[1] = (dominantAxisIndex + 2) % 3;
@@ -841,7 +841,7 @@ void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, 
          !(voxelPos.x < 0 && pDir.x < 0) &&
          !(voxelPos.y > mResolution && pDir.y > 0) &&
          !(voxelPos.y < 0 && pDir.y < 0)) {
-    // std::println("voxelPos: ({}, {}), l1Pos: ({}, {}), l2pos: ({}, {}), signDirInv: ({}, {})", voxelPos.x, voxelPos.y, pStart.x, pStart.y, pEnd.x, pEnd.y, glm::sign(pDirInv.x), glm::sign(pDirInv.y));
+    // std::println("voxelPos:{} ({}, {}), l1Pos: ({}, {}), l2pos: ({}, {}), signDirInv: ({}, {})", voxelPos.x, voxelPos.y, pStart.x, pStart.y, pEnd.x, pEnd.y, glm::sign(pDirInv.x), glm::sign(pDirInv.y));
     float plane1 { voxelPos.x + std::max(0.f, glm::sign(pDirInv.x)) };
     float plane2 { voxelPos.y + std::max(0.f, glm::sign(pDirInv.y)) };
 

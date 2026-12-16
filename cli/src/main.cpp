@@ -110,7 +110,7 @@ int main(int argc, char** argv) {
   po::options_description visibleOptions("Options", 100, 30);
   visibleOptions.add_options()
     ("help,h", "produce help message")
-    ("verbose,v", po::bool_switch(&isVerbose), "verbose output (at the moment this option does nothing)")
+    ("verbose,v", po::bool_switch(&isVerbose), "disables progress bars")
     ("format,f", po::value<std::string>(&outputFormat), "specify output format (vmu, vmc, vm8, vm64)")
     ("palette,p", po::value<std::string>(&palettePath), "specify path to an existing palette to use rather than create one")
     ("resolution,r", po::value<uint>(&resolution)->default_value(128), "set voxel grid resolution")
@@ -292,7 +292,7 @@ int main(int argc, char** argv) {
   else std::println("Generating {} from 3d model", outputFormatFull);
 
   Tasks::TaskList taskList;
-  taskList.begin();
+  if (!isVerbose) taskList.begin(!isVerbose);
 
   // Convert
   if (isConvertVox || isConvertU || isConvertC) {
