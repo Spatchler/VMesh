@@ -117,7 +117,7 @@ int main(int argc, char** argv) {
     ("subdivision-level,l", po::value<uint>(&subdivisionlevel)->default_value(0), "set depth to generate initial subtrees before combining for out of core generation")
     ("binary,b", po::bool_switch(&voxelizationOptions.isBinary), "generate binary voxel data instead of coloured voxel data")
     ("scale-mode", po::value<std::string>(&scaleMode)->default_value("proportional"), "scaling mode (proportional, stretch, none)")
-    ("colour-distance", po::value<std::string>(&addColourDistanceStr)->default_value("0.1"), "set the minimum euclidean distance between two normalized rgb colours that is required for a new colour to be added to the palette")
+    ("colour-distance", po::value<std::string>(&addColourDistanceStr)->default_value("0.05"), "set the minimum euclidean distance between oklab colours that is required for a new colour to be added to the palette")
     ("metadata,m", po::bool_switch(&isPrintMetadata), "print file metadata")
     ("tribox", po::bool_switch(&isTribox), "use triangle box intersections instead of DDA voxelization, only supports binary data and slower, (at the moment this option does nothing)")
     ("matrixBarycentric", po::bool_switch(&voxelizationOptions.isMatrixBarycentric), "use inverse matrix method for barycentric coordinate calculation instead of the default which uses Cramer's rule")
@@ -370,7 +370,7 @@ int main(int argc, char** argv) {
   if (outputFormat == "vm8") {
     std::shared_ptr<VMesh::Palette> palette {std::make_shared<VMesh::Palette>()};
     if (!voxelizationOptions.isCreatePalette) palette->readFromFile(palettePath);
-    else if (voxelizationOptions.isBinary) palette->addColour({1,1,1});
+    else if (voxelizationOptions.isBinary) palette->addColour({VMesh::ColourSpace::gamma, {1,1,1}});
 
     std::shared_ptr<Tasks::Task> octreeTask {std::make_shared<Tasks::Task>("Generating octree")};
     taskList.addTask(octreeTask);
@@ -407,7 +407,7 @@ int main(int argc, char** argv) {
   VMesh::VoxelGrid voxelGrid(resolution);
 
   if (isVerbose) voxelGrid.setLogStream(&std::cout);
-  if (isTribox || voxelizationOptions.isBinary) voxelGrid.mPalette->addColour({1,1,1});
+  if (isTribox || voxelizationOptions.isBinary) voxelGrid.mPalette->addColour({VMesh::ColourSpace::gamma, {1,1,1}});
   if (!voxelizationOptions.isCreatePalette) voxelGrid.mPalette->readFromFile(palettePath);
 
   // Voxelize

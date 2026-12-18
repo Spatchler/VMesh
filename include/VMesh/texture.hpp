@@ -10,14 +10,16 @@
 #include <algorithm>
 #include <print>
 
+#include "colour.hpp"
+
 namespace VMesh {
   class Texture {
   public:
     Texture(std::string&& pPath, const std::array<aiTextureMapMode, 3>& pMapModes);
     Texture(const aiTexture* pTex, const std::array<aiTextureMapMode, 3>& pMapModes);
-    Texture(const glm::vec4& pColour);
+    Texture(const Colour& pColour);
 
-    glm::vec4 sample(glm::vec2 pTexCoord);
+    Colour sample(glm::vec2 pTexCoord);
 
     const std::string& getPath();
 
@@ -25,7 +27,7 @@ namespace VMesh {
   private:
     std::array<aiTextureMapMode, 3> mMapModes;
     bool mIsColour;
-    glm::vec4 mColour;
+    Colour mColour;
     std::string mPath;
     uint8_t* mData;
     glm::ivec2 mSize;

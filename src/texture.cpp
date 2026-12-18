@@ -3,7 +3,7 @@
 using namespace VMesh;
 
 Texture::Texture(std::string&& pPath, const std::array<aiTextureMapMode, 3>& pMapModes)
-:mPath(std::move(pPath)), mIsColour(false), mMapModes(pMapModes) {
+:mColour(ColourSpace::gamma, glm::vec3(0.f)), mPath(std::move(pPath)), mIsColour(false), mMapModes(pMapModes) {
   std::replace(mPath.begin(), mPath.end(), '\\', '/');
   // stbi_set_flip_vertically_on_load(true);
   mData = stbi_load(mPath.c_str(), &mSize.x, &mSize.y, &mNrComponents, 4); // Force 4 channels
@@ -15,7 +15,7 @@ Texture::Texture(std::string&& pPath, const std::array<aiTextureMapMode, 3>& pMa
 }
 
 Texture::Texture(const aiTexture* pTex, const std::array<aiTextureMapMode, 3>& pMapModes)
-:mIsColour(false), mMapModes(pMapModes) {
+:mColour(ColourSpace::gamma, glm::vec3(0.f)), mIsColour(false), mMapModes(pMapModes) {
   if (pTex->mHeight == 0) { // Compressed
     mData = stbi_load_from_memory(reinterpret_cast<const uint8_t*>(pTex->pcData), pTex->mWidth, &mSize.x, &mSize.y, &mNrComponents, 4);
     mArea = mSize.x * mSize.y;
@@ -43,11 +43,11 @@ Texture::Texture(const aiTexture* pTex, const std::array<aiTextureMapMode, 3>& p
   }
 }
 
-Texture::Texture(const glm::vec4& pColour)
-:mIsColour(true), mColour(glm::min(glm::vec4(1.f), pColour)) {
+Texture::Texture(const Colour& pColour)
+:mIsColour(true), mColour(pColour) {
 }
 
-glm::vec4 Texture::sample(glm::vec2 pTexCoord) {
+Colour Texture::sample(glm::vec2 pTexCoord) {
   if (mIsColour) return mColour;
   if ((pTexCoord.x > 1.f) || (pTexCoord.x < 0.f)) {
     if (mMapModes[0] == aiTextureMapMode_Wrap) pTexCoord.x = pTexCoord.x - std::floor(pTexCoord.x);
@@ -68,8 +68,8 @@ glm::vec4 Texture::sample(glm::vec2 pTexCoord) {
   glm::ivec2 pixelCoord = pTexCoord * (glm::vec2(mSize) - glm::vec2(1));
   uint i = ((pixelCoord.y * mSize.x + pixelCoord.x) % mArea) * 4; // 4 because we forced 4 channels not mNrComponents
   uint8_t r = mData[i], g = mData[++i], b = mData[++i], a = mData[++i];
-  // return glm::max(glm::vec4(0.f), glm::min(glm::vec4(1.f), glm::vec4(r, g, b, a) / 255.f));
-  return glm::vec4(r, g, b, a) / 255.f;
+  // return glm::vec4(r, g, b, a) / 255.f;
+  return { ColourSpace::gamma, glm::vec3(r,g,b) / 255.f };
 }
 
 const std::string& Texture::getPath() {

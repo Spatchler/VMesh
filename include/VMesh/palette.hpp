@@ -10,22 +10,27 @@
 #include <vector>
 #include <print>
 
+#include "colour.hpp"
+
 namespace VMesh {
   class Palette {
   public:
-    Palette();
+    Palette() {
+      mColours.reserve(255);
+      mColourCombinationCounts.reserve(255);
+    }
 
-    uint8_t addColour(const glm::vec3& pCol, float pDistance2 = 0.f);
-    uint8_t getClosestColour(const glm::vec3& pCol);
-    glm::vec3 getColour(uint8_t pIndex);
+    uint8_t addColour(const Colour& pCol, float pDistance2 = 0.f);
+    uint8_t getClosestColour(const Colour& pCol);
+    Colour getColour(uint8_t pIndex);
 
     uint size();
 
     void writeToFile(const std::string& pPath);
     void readFromFile(const std::string& pPath);
   protected:
-    void addColourToList(uint8_t pIndex, const glm::vec3& pCol);
-    std::vector<glm::vec3> mColours;
+    void addColourToList(uint8_t pIndex, const Colour& pCol);
+    std::vector<Colour> mColours;
     std::vector<uint> mColourCombinationCounts;
   };
 }

@@ -2,15 +2,7 @@
 
 using namespace VMesh;
 
-Palette::Palette() {
-}
-
-uint8_t Palette::addColour(const glm::vec3& pCol, float pDistance2) {
-  if (pCol.x > 1.f || pCol.x < 0.f ||
-      pCol.y > 1.f || pCol.y < 0.f ||
-      pCol.z > 1.f || pCol.z < 0.f)
-    throw std::invalid_argument(std::format("rgb values have to be normalized, values: {}, {}, {}", pCol.x, pCol.y, pCol.z));
-
+uint8_t Palette::addColour(const Colour& pCol, float pDistance2) {
   if (mColours.size() == 255) {
     uint8_t i = getClosestColour(pCol);
     addColourToList(i, pCol);
@@ -18,22 +10,22 @@ uint8_t Palette::addColour(const glm::vec3& pCol, float pDistance2) {
   }
 
   if (pDistance2 != -1.f) for (uint i = 0; i < mColours.size(); ++i) {
-    if (glm::distance2(pCol, mColours[i]) <= pDistance2) {
+    if (Colour::distance2(mColours[i], pCol) <= pDistance2) {
       addColourToList(i, pCol);
       return i;
     }
   }
 
-  mColours.push_back(pCol);
+  mColours.emplace_back(pCol);
   mColourCombinationCounts.emplace_back(1);
   return mColours.size() - 1;
 }
 
-uint8_t Palette::getClosestColour(const glm::vec3& pCol) {
+uint8_t Palette::getClosestColour(const Colour& pCol) {
   float minDist2 = 1.f;
   uint8_t minDist2Index = 0;
   for (uint i = 0; i < mColours.size(); ++i) {
-    float dist2 = glm::distance2(pCol, mColours[i]);
+    float dist2 = Colour::distance2(mColours[i], pCol);
     if (dist2 < minDist2) {
       minDist2 = dist2;
       minDist2Index = i;
@@ -42,7 +34,7 @@ uint8_t Palette::getClosestColour(const glm::vec3& pCol) {
   return minDist2Index;
 }
 
-glm::vec3 Palette::getColour(uint8_t pIndex) {
+Colour Palette::getColour(uint8_t pIndex) {
   return mColours.at(pIndex);
 }
 
@@ -58,8 +50,10 @@ void Palette::writeToFile(const std::string& pPath) {
   // Write
   uint numColours = mColours.size();
   fout << "JASC-PAL\n0100\n" << numColours << "\n";
-  for (auto& c: mColours)
-    fout << static_cast<uint>(c.x * 255) << " " << static_cast<uint>(c.y * 255) << " " << static_cast<uint>(c.z * 255) << "\n";
+  for (auto& c: mColours) {
+    glm::uvec3 i { c.getGamma() * 255.f };
+    fout << i.x << " " << i.y << " " << i.z << "\n";
+  }
   // Close
   fout.close();
 }
@@ -78,18 +72,19 @@ void Palette::readFromFile(const std::string& pPath) {
   if (line.substr(0,4) != "0100") throw std::invalid_argument("Palette file incorrect format version");
   std::getline(fin, line);
   numColours = std::stoi(line);
-  mColours.resize(numColours);
+  mColours.reserve(numColours);
   mColourCombinationCounts.resize(numColours);
   uint count = 0;
   for (; std::getline(fin, line) && (count < numColours); ++count) {
     std::stringstream s;
     s << line;
-    glm::vec3& c = mColours.at(count);
+    glm::vec3 gamma;
     std::string componentStr;
     for (uint i = 0; i < 3; ++i) {
       std::getline(s, componentStr, ' ');
-      c[i] = std::stoi(componentStr) / 255.f;
+      gamma[i] = std::stoi(componentStr) / 255.f;
     }
+    mColours.emplace_back(Colour(ColourSpace::gamma, gamma));
     mColourCombinationCounts.at(count) = 1;
   }
   if (count != numColours) throw std::overflow_error("Palette file invalid number of colours");
@@ -97,10 +92,11 @@ void Palette::readFromFile(const std::string& pPath) {
   fin.close();
 }
 
-void Palette::addColourToList(uint8_t pIndex, const glm::vec3& pCol) {
-  glm::vec3& c = mColours.at(pIndex);
+void Palette::addColourToList(uint8_t pIndex, const Colour& pCol) {
+  glm::vec3 c { mColours.at(pIndex).getOklab() };
   c *= mColourCombinationCounts.at(pIndex);
-  c += pCol;
+  c += pCol.getOklab();
   c /= ++mColourCombinationCounts.at(pIndex);
+  mColours.at(pIndex) = Colour(ColourSpace::oklab, c);
 }
 

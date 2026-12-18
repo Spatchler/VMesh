@@ -102,7 +102,8 @@ void Model::loadMaterials(const aiScene* pScene) {
     if (mat->GetTextureCount(aiTextureType_DIFFUSE) == 0) {
       aiColor4D colour(0.f,0.f,0.f,0.f);
       mat->Get(AI_MATKEY_COLOR_DIFFUSE, colour);
-      mDiffuseMaps.emplace_back(glm::vec4(colour.r, colour.g, colour.b, colour.a));
+      // mDiffuseMaps.emplace_back(glm::vec4(colour.r, colour.g, colour.b, colour.a));
+      mDiffuseMaps.emplace_back(Colour(ColourSpace::gamma, glm::vec3(colour.r, colour.g, colour.b)));
       continue;
     }
     // Texture

@@ -413,7 +413,7 @@ void VoxelGrid::loadFromVoxFile(const std::filesystem::path& pPath) {
     c.x = scene->palette.color[i].r / 255.f;
     c.y = scene->palette.color[i].g / 255.f;
     c.z = scene->palette.color[i].b / 255.f;
-    mPalette->addColour(c, -1);
+    mPalette->addColour(Colour(ColourSpace::gamma, c), -1);
   }
 
   // std::println("Vox scene contains {} layers, {} groups, {} instances and {} models", scene->num_layers, scene->num_groups, scene->num_instances, scene->num_models);
@@ -746,7 +746,7 @@ void VoxelGrid::readMetaData(std::ifstream& pFin) {
   pFin.read(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
   uint8_t paletteSize;
   pFin.read(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
-  for (uint i = 0; i < paletteSize; ++i) mPalette->addColour(glm::vec3(0.f), -1);
+  for (uint i = 0; i < paletteSize; ++i) mPalette->addColour(Colour(ColourSpace::gamma, glm::vec3(0.f)), -1);
   pFin.read(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
 }
 
@@ -819,11 +819,10 @@ uint8_t VoxelGrid::sample(const glm::vec3& pPoint, const Triangle& pTri, const V
   uint8_t col {1};
   if (pTex != nullptr) {
     glm::vec2 texCoord { computeTexCoord(pPoint, pTri, pOptions.isMatrixBarycentric) };
-    glm::vec4 sample { pTex->sample(texCoord) };
-    if (sample.w == 0.f) return 0;
-    // glm::vec2 texCoord = glm::vec2(pPoint.x, pPoint.z) / glm::vec2(mResolution);
-    if (pOptions.isCreatePalette) col = mPalette->addColour(glm::vec3(sample), pOptions.addColourDistance2) + 1;
-    else col = mPalette->getClosestColour(glm::vec3(sample)) + 1;
+    Colour sample { pTex->sample(texCoord) };
+    // if (sample.w == 0.f) return 0;
+    if (pOptions.isCreatePalette) col = mPalette->addColour(sample, pOptions.addColourDistance2) + 1;
+    else col = mPalette->getClosestColour(sample) + 1;
   }
   return col;
 }
