@@ -207,7 +207,7 @@ void Octree::write(std::string pPath, std::vector<std::array<uint32_t, 8>>& pInd
   // Resolution
   fout.write(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
   // Palette size
-  uint32_t paletteSize = mPalette->size()  - 1;
+  uint32_t paletteSize = mPalette->size() - 1;
   fout.write(reinterpret_cast<char*>(&paletteSize), sizeof(uint32_t));
   // Indices
   uint32_t indicesSize = pIndices.size();

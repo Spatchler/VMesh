@@ -228,15 +228,15 @@ bool VoxelGrid::axistestZ0(const glm::vec3& pTranslatedTriPoint0, const glm::vec
 }
 
 void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, Texture* pTex) {
-  const std::vector<Vertex>& verts = pMesh.getVertices();
-  const std::vector<uint>& indices = pMesh.getIndices();
+  const std::vector<Vertex>& verts {pMesh.getVertices()};
+  const std::vector<uint>& indices {pMesh.getIndices()};
 
-  for (uint i = 0; i < pMesh.getTriCount(); ++i) {
+  for (uint i {0u}; i < pMesh.getTriCount(); ++i, ++*pTrisComplete) {
     std::array<Vertex, 3> points;
 
-    bool xp = true, xn = true;
-    bool yp = true, yn = true;
-    bool zp = true, zn = true;
+    bool xp {true}, xn {true};
+    bool yp {true}, yn {true};
+    bool zp {true}, zn {true};
 
     for (uint8_t j = 0; j < 3; ++j) {
       points[j] = verts[indices[i*3+j]];
@@ -254,25 +254,24 @@ void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::a
     if (xp || xn || yp || yn || zp || zn) continue;
 
     DDAvoxelizeTriangle(points, pOptions, pTex);
-    ++*pTrisComplete;
   }
 }
 
 void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions) {
-  glm::mat4 vertexTransform(1.0f);
-  const uint& scaleRes = pOptions.scaleResolution == 0 ? mResolution : pOptions.scaleResolution;
+  glm::mat4 vertexTransform {1.f};
+  const uint& scaleRes {pOptions.scaleResolution == 0 ? mResolution : pOptions.scaleResolution};
   // Create transformation matrix to fit model inside the grid
   if (pOptions.scaleMode == ScaleMode::stretch)
     vertexTransform = glm::scale(vertexTransform, glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin())) );
   else if (pOptions.scaleMode == ScaleMode::proportional) {
-    glm::vec3 vec(glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin())));
-    float v = std::min(vec.x, std::min(vec.y, vec.z));
+    glm::vec3 vec {glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin()))};
+    float v {std::min(vec.x, std::min(vec.y, vec.z))};
     vertexTransform = glm::scale(vertexTransform, {v, v, v});
   }
   vertexTransform = glm::translate(vertexTransform, glm::vec3(0, 0, 0) - pModel.getAABBmin());
   
   // Voxelize all meshes of all nodes
-  for (uint i = 0; i < pModel.getNumNodes(); ++i) {
+  for (uint i {0u}; i < pModel.getNumNodes(); ++i) {
     ModelNode& node {pModel.getNode(i)};
     for (uint mi: node.mMeshIndices) {
       Mesh& m {pModel.getMesh(mi)};

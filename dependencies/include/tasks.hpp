@@ -26,7 +26,7 @@ namespace Tasks {
       start();
     }
   
-    std::chrono::duration<double> getTime() {
+    std::chrono::duration<double> getTime() const {
       return std::chrono::system_clock::now() - mStartTime;
     }
 
@@ -115,53 +115,55 @@ namespace Tasks {
 
     void tick() {
       if (mIsComplete) mText = mCompletedText;
-      else if (!mIsStarted) mText = "○ " + mName;
+      else if (!mIsStarted) {
+        mText = "○ " + mName;
+        for (uint i = mText.size(); i < mLineWidth; ++i)
+          mText += " ";
+      }
       else tickImpl();
       mAllText = mText;
       for (int i {0}; i < mSubTasks.size(); ++i) {
         mSubTasks[i]->tick();
         mAllText += fgB::black;
         mAllText += "\n  │ ";
-        for (uint j {0}; j < mDepth; ++j) mAllText += "  │ ";
+        for (uint j {0u}; j < mDepth; ++j) mAllText += "  │ ";
         mAllText += fg::reset;
         mAllText += mSubTasks[i]->getText();
       }
     }
 
-    std::chrono::duration<double> getTime() {
+    std::chrono::duration<double> getTime() const {
       if (!mIsStarted) return std::chrono::seconds(0);
       if (mIsComplete) return mCompletedTime;
       return mTimer.getTime();
     }
 
-    std::string getText() {
-      return mAllText;
-    }
+    const std::string& getText() const { return mAllText; }
 
-    constexpr bool isComplete() { return mIsComplete; }
+    bool isComplete() const { return mIsComplete; }
 
     void setName(const std::string& pName) { mName = pName; }
     void setName(std::string&& pName) { mName = std::move(pName); }
 
-    constexpr std::string getName() { return mName; }
+    const std::string& getName() const { return mName; }
 
     void complete(bool pSuccess) {
-      mIsComplete = true;
       mCompletedTime = mTimer.getTime();
-      std::string text = getCompletedText(pSuccess);
-      std::string time = std::format("{}", getTime());
-      for (uint i = text.size(); i < (mLineWidth - time.size()); ++i)
-        text += " ";
-      text += time;
       mCompletedText =
         pSuccess
-        // ? std::format("{}✔{} {}", getStyle(fg::green), getStyle(fg::reset), text)
-        ? std::format("{}✓{} {}", fg::green, fg::reset, text)
-        : std::format("{}✖{} {}", fg::red, fg::reset, text);
+        ? std::format("{}✓{} {}", fg::green, fg::reset, getCompletedText(pSuccess))
+        : std::format("{}✖{} {}", fg::red, fg::reset, getCompletedText(pSuccess));
+      std::string time = std::format("{}", getTime());
+      // the -2 here is for the two escape characters
+      for (uint i = mCompletedText.size() - 2; i < (mLineWidth - time.size()); ++i)
+        mCompletedText += " ";
+      mCompletedText += time;
+      mIsComplete = true;
     }
 
     void reset() {
       mIsComplete = false;
+      mIsStarted = false;
     }
 
     static void globalTick() {
