@@ -1,6 +1,6 @@
 # VMesh CLI
 
-A CLI tool to generate voxel data from a triangle mesh using my C++ library [VMesh](https://github.com/Spatchler/VMesh). The tool uses a custom file format for data and JASC-PAL for the palette. It can also do out of core generation for larger octrees.
+A CLI tool to generate voxel data from a triangle mesh using my C++ library [VMesh](https://github.com/Spatchler/VMesh). The tool use the vmesh file formats for data and JASC-PAL for the palette. It can also do out of core generation for larger octrees.
 
 ## Usage:
 
@@ -11,8 +11,7 @@ Mesh voxelizer
 
 Options:
   -h, --help                        -produce help message 
-  -v, --verbose                     -verbose output (at the moment this 
-                                     option does nothing) 
+  -v, --verbose                     -disables progress bars 
   -f, --format arg                  -specify output format (vmu, vmc, vm8, 
                                      vm64) 
   -p, --palette arg                 -specify path to an existing palette 
@@ -24,10 +23,10 @@ Options:
                                      of coloured voxel data 
   --scale-mode arg (=proportional)  -scaling mode (proportional, stretch, 
                                      none) 
-  --colour-distance arg (=0.1)      -set the minimum euclidean distance 
-                                     between two normalized rgb colours 
-                                     that is required for a new colour to 
-                                     be added to the palette 
+  --colour-distance arg (=0.05)     -set the minimum euclidean distance 
+                                     between oklab colours that is required 
+                                     for a new colour to be added to the 
+                                     palette 
   -m, --metadata                    -print file metadata 
   --tribox                          -use triangle box intersections instead 
                                      of DDA voxelization, only supports 
