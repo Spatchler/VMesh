@@ -47,7 +47,7 @@ Texture::Texture(const Colour& pColour)
 :mIsColour(true), mColour(pColour) {
 }
 
-Colour Texture::sample(glm::vec2 pTexCoord) {
+Colour Texture::sample(glm::vec2 pTexCoord) const {
   if (mIsColour) return mColour;
   if ((pTexCoord.x > 1.f) || (pTexCoord.x < 0.f)) {
     if (mMapModes[0] == aiTextureMapMode_Wrap) pTexCoord.x = pTexCoord.x - std::floor(pTexCoord.x);
@@ -70,10 +70,6 @@ Colour Texture::sample(glm::vec2 pTexCoord) {
   uint8_t r = mData[i], g = mData[++i], b = mData[++i], a = mData[++i];
   // return glm::vec4(r, g, b, a) / 255.f;
   return { ColourSpace::gamma, glm::vec3(r,g,b) / 255.f };
-}
-
-const std::string& Texture::getPath() {
-  return mPath;
 }
 
 void Texture::release() {

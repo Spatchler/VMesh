@@ -20,8 +20,8 @@ namespace VMesh {
   public:
     Model() = default;
     Model(const std::string& pPath);
-    void load(const std::string& pPath, bool pShouldLoadTexture = true);
-    Texture& getDiffuseMap(uint i) { return mDiffuseMaps.at(i); }
+    void load(const std::string& pPath, bool pShouldLoadMaterials = true);
+    const Texture& getDiffuseMap(uint i) { return mDiffuseMaps.at(i); }
     uint getTriCount() { return mTriCount; }
     uint getNumMeshes() { return mMeshes.size(); }
     uint getNumNodes() { return mNodes.size(); }

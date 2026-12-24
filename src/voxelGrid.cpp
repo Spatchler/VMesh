@@ -49,239 +49,127 @@ void CompressedVoxelGridMetadata::print() noexcept {
   std::println("Number of runs for run length encoding: {}", countsLen);
 }
 
-VoxelGrid::VoxelGrid(uint pResolution, glm::vec3 pOrigin)
-:mResolution(pResolution), mOrigin(pOrigin) {
-  mLogStream = &mDefaultLogStream;
-  mLogMutex = &mDefaultLogMutex;
-  init();
+uint64_t VMesh::zorder(const glm::uvec3& pPos) { // I didnt write this function and idk where i got it from
+  uint64_t x = pPos.x, y = pPos.y, z = pPos.z;
+  static const uint64_t B[] = {0x00000000FF0000FF, 0x000000F00F00F00F,
+                               0x00000C30C30C30C3, 0X0000249249249249};
+  static const int S[] =  {16, 8, 4, 2}; 
+  static const uint64_t maxInput = 65536;
+
+  // if ((x >= maxInput) || (y >= maxInput) || (z >= maxInput)) throw std::runtime_error("zorder too large");
+
+  x = (x | (x << S[0])) & B[0];
+  x = (x | (x << S[1])) & B[1];
+  x = (x | (x << S[2])) & B[2];
+  x = (x | (x << S[3])) & B[3];
+
+  y = (y | (y << S[0])) & B[0];
+  y = (y | (y << S[1])) & B[1];
+  y = (y | (y << S[2])) & B[2];
+  y = (y | (y << S[3])) & B[3];
+
+  z = (z | (z <<  S[0])) & B[0];
+  z = (z | (z <<  S[1])) & B[1];
+  z = (z | (z <<  S[2])) & B[2];
+  z = (z | (z <<  S[3])) & B[3];
+
+  uint64_t result = x | (y << 1) | (z << 2);
+  return result;
 }
 
-void VoxelGrid::setOrigin(glm::vec3 pOrigin) {
-  mOrigin = pOrigin;
-}
-
-glm::vec3 VoxelGrid::getOrigin() {
-  return mOrigin;
-}
-
-void VoxelGrid::clear() {
+void BinaryVoxelGrid::clear() {
   mVoxelCount = 0;
   std::fill(mVoxelData.begin(), mVoxelData.end(), 0);
 }
 
-void VoxelGrid::IntersectVoxelizeMesh(Mesh& pMesh, std::atomic<uint64_t>* pTrisComplete) {
-  const std::vector<Vertex>& verts = pMesh.getVertices();
-  const std::vector<uint>& indices = pMesh.getIndices();
-
-  std::array<glm::vec3, 3> points;
-
-  for (uint i = 0; i < pMesh.getTriCount(); ++i, ++*pTrisComplete) { // Every triangle
-    // Add points to array
-    for (uint j = 0; j < 3; ++j) points[j] = verts[indices[i*3+j]].pos - mOrigin;
-
-    glm::vec3 minPoint = glm::min(points[0], glm::min(points[1], points[2]));
-    glm::vec3 maxPoint = glm::max(points[0], glm::max(points[1], points[2]));
-
-    minPoint = glm::floor(minPoint);
-    maxPoint = glm::ceil(maxPoint);
-
-    minPoint = glm::max(minPoint, glm::vec3(0));
-    maxPoint = glm::min(maxPoint, glm::vec3(mResolution));
-
-    for (glm::uvec3 pos = minPoint; pos.z <= maxPoint.z; ++pos.z) for (pos.y = minPoint.y; pos.y <= maxPoint.y; ++pos.y) for (pos.x = minPoint.x; pos.x <= maxPoint.x; ++pos.x) // Every block
-      // if (!queryVoxel(pos)) if (triangleBoxIntersect(points, glm::vec3(pos) + 0.5f)) insert(pos);
-      if (triangleBoxIntersect(points, glm::vec3(pos) + 0.5f)) insert(pos, 1);
-  }
+void BinaryVoxelGrid::insert(uint64_t pIndex) {
+  if (pIndex >= mVolume) return;
+  ++mVoxelCount;
+  mVoxelData[pIndex >> 3] |= 0b1 << (pIndex & 0b111);
 }
 
-void VoxelGrid::IntersectVoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete) {
-  for (uint i = 0; i < pModel.getNumMeshes(); ++i)
-    IntersectVoxelizeMesh(pModel.getMesh(i), pTrisComplete);
+bool BinaryVoxelGrid::getVoxel(uint64_t pIndex) {
+  if (pIndex >= mVolume) return false;
+  return mVoxelData[pIndex >> 3] & (0b1 << (pIndex & 0b111));
 }
 
-bool VoxelGrid::triangleBoxIntersect(const std::array<glm::vec3, 3>& pTriPoints, const glm::vec3& pBoxOrigin) {
-  // Translate triangle so box is center o
-  glm::vec3 translatedTriPoint0 = pTriPoints[0] - pBoxOrigin;
-  glm::vec3 translatedTriPoint1 = pTriPoints[1] - pBoxOrigin;
-  glm::vec3 translatedTriPoint2 = pTriPoints[2] - pBoxOrigin;
-  // Compute triangle edges
-  glm::vec3 e0 = pTriPoints[1] - pTriPoints[0];
-  glm::vec3 e1 = pTriPoints[2] - pTriPoints[1];
-  glm::vec3 e2 = pTriPoints[0] - pTriPoints[2];
-  glm::vec3 fe = glm::abs(e0);
-
-  float min, max;
-
-  if (axistestX01(translatedTriPoint0, translatedTriPoint2, e0.z, e0.y, fe.z, fe.y, min, max)) return false;
-  if (axistestY02(translatedTriPoint0, translatedTriPoint2, e0.z, e0.x, fe.z, fe.x, min, max)) return false;
-  if (axistestZ12(translatedTriPoint1, translatedTriPoint2, e0.y, e0.x, fe.y, fe.x, min, max)) return false;
-
-  fe = glm::abs(e1);
-
-  if (axistestX01(translatedTriPoint0, translatedTriPoint2, e1.z, e1.y, fe.z, fe.y, min, max)) return false;
-  if (axistestY02(translatedTriPoint0, translatedTriPoint2, e1.z, e1.x, fe.z, fe.x, min, max)) return false;
-  if (axistestZ0(translatedTriPoint0, translatedTriPoint1, e1.y, e1.x, fe.y, fe.x, min, max)) return false;
-
-  fe = glm::abs(e2);
-
-  if (axistestX2(translatedTriPoint0, translatedTriPoint1, e2.z, e2.y, fe.z, fe.y, min, max)) return false;
-  if (axistestY1(translatedTriPoint0, translatedTriPoint1, e2.z, e2.x, fe.z, fe.x, min, max)) return false;
-  if (axistestZ12(translatedTriPoint1, translatedTriPoint2, e2.y, e2.x, fe.y, fe.x, min, max)) return false;
-
-  // Test x
-  // findMinMax(translatedTriPoint0.x, translatedTriPoint1.x, translatedTriPoint2.x, min, max);
-  // if (min > 0.5f || max < -0.5f) return false;
-  // // Text y
-  // findMinMax(translatedTriPoint0.y, translatedTriPoint1.y, translatedTriPoint2.y, min, max);
-  // if (min > 0.5f || max < -0.5f) return false;
-  // // Test z
-  // findMinMax(translatedTriPoint0.z, translatedTriPoint1.z, translatedTriPoint2.z, min, max);
-  // if (min > 0.5f || max < -0.5f) return false;
-
-  // Test if the box intersects the plane of the triangle
-  glm::vec3 triNormal = glm::cross(e0, e1);
-  if (!planeBoxOverlap(triNormal, translatedTriPoint0)) return false;
-
-  return true; // Box and triangle overlap
+void BinaryVoxelGrid::voxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions) {
+  VMesh::voxelizeModel(pModel, pTrisComplete, pOptions, [this](const Triangle& pTri, const glm::vec3& pPoint, uint pMatIndex){
+    this->insert(zorder(pPoint));
+  });
 }
 
-bool VoxelGrid::planeBoxOverlap(glm::vec3& pNormal, glm::vec3& pVert) {
-  glm::vec3 vmin, vmax;
-  float v;
-  for (uint8_t i = 0; i <= 2; ++i) {
-    v = pVert[i];
-    if (pNormal[i] > 0.0f) {
-      vmin[i] = -0.5f - v;
-      vmax[i] =  0.5f - v;
-    }
-    else {
-      vmin[i] =  0.5f - v;
-      vmax[i] = -0.5f - v;
-    }
-  }
-  if (glm::dot(pNormal, vmin) >  0.0f) return false;
-  if (glm::dot(pNormal, vmax) >= 0.0f) return true;
-
-  return false;
+bool BinaryVoxelGrid::isOctreeOctantAllSame(uint64_t pIndex, uint pSize) {
+  if (pSize <= 1) return true;
+  uint64_t byteIndex {pIndex >> 3};
+  if (pSize == 2) return (mVoxelData.at(byteIndex) == std::numeric_limits<uint8_t>::max()) || (mVoxelData.at(byteIndex) == 0);
+  uint64_t d {mVoxelData.at(byteIndex) ? std::numeric_limits<uint64_t>::max() : 0};
+  uint64_t s {byteIndex + ((static_cast<uint64_t>(pSize) * pSize * pSize) >> 3)};
+  for (uint64_t i {byteIndex}; i < s; i += 8)
+    if (*reinterpret_cast<uint64_t*>(&mVoxelData.at(i)) != d) return false;
+  return true;
 }
 
-void VoxelGrid::findMinMax(float& a, float& b, float& c, float& pMin, float& pMax) {
-  pMin = pMax = a;
-  if (b < pMin) pMin = b;
-  if (b > pMax) pMax = b;
-  if (c < pMin) pMin = c;
-  if (c > pMax) pMax = c;
+void BinaryVoxelGrid::loadFromFile(const std::filesystem::path& pPath) {
 }
 
-bool VoxelGrid::axistestX01(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint2, float a, float b, float fa, float fb, float& pMin, float& pMax) {
-  float p0 = a*pTranslatedTriPoint0.y - b*pTranslatedTriPoint0.z;
-  float p2 = a*pTranslatedTriPoint2.y - b*pTranslatedTriPoint2.z;
-  if (p0 < p2) { pMin=p0; pMax=p2; } else { pMin=p2; pMax=p0; }
-  float rad = fa * 0.5f + fb * 0.5f;
-  if (pMin > rad || pMax < -rad) return true;
-  return false;
+void BinaryVoxelGrid::writeToFile(std::string pPath) {
 }
 
-bool VoxelGrid::axistestX2(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint1, float a, float b, float fa, float fb, float& pMin, float& pMax) {
-  float p0 = a*pTranslatedTriPoint0.y - b*pTranslatedTriPoint0.z;
-  float p1 = a*pTranslatedTriPoint1.y - b*pTranslatedTriPoint1.z;
-  if (p0 < p1) { pMin=p0; pMax=p1; } else { pMin=p1; pMax=p0; }
-  float rad = fa * 0.5f + fb * 0.5f;
-  if (pMin > rad || pMax < -rad) return true;
-  return false;
+void BinaryVoxelGrid::writeToFileCompressed(std::string pPath, CompressedVoxelData_t& pCompressedVoxelData) {
 }
 
-bool VoxelGrid::axistestY02(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint2, float a, float b, float fa, float fb, float& pMin, float& pMax) {
-  float p0 = -a*pTranslatedTriPoint0.x + b*pTranslatedTriPoint0.z;
-  float p2 = -a*pTranslatedTriPoint2.x + b*pTranslatedTriPoint2.z;
-  if (p0 < p2) { pMin=p0; pMax=p2; } else { pMin=p2; pMax=p0; }
-  float rad = fa * 0.5f + fb * 0.5f;
-  if (pMin > rad || pMax < -rad) return true;
-  return false;
+CompressedVoxelData_t BinaryVoxelGrid::generateCompressedVoxelData(std::atomic<uint64_t>* pVoxelsComplete) {
+  CompressedVoxelData_t counts;
+  return counts;
 }
 
-bool VoxelGrid::axistestY1(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint1, float a, float b, float fa, float fb, float& pMin, float& pMax) {
-  float p0 = -a*pTranslatedTriPoint0.x + b*pTranslatedTriPoint0.z;
-  float p1 = -a*pTranslatedTriPoint1.x + b*pTranslatedTriPoint1.z;
-  if (p0 < p1) { pMin=p0; pMax=p1; } else { pMin=p1; pMax=p0; }
-  float rad = fa * 0.5f + fb * 0.5f;
-  if (pMin > rad || pMax < -rad) return true;
-  return false;
+void BinaryVoxelGrid::init(uint pResolution) {
+  mResolution = pResolution;
+  mResolution2 = mResolution * mResolution;
+  mVolume = static_cast<uint64_t>(mResolution2) * mResolution;
+  mMaxDepth = std::log2f(mResolution);
+  mVoxelData.resize((mVolume >> 3) + 1, 0);
 }
 
-bool VoxelGrid::axistestZ12(const glm::vec3& pTranslatedTriPoint1, const glm::vec3& pTranslatedTriPoint2, float a, float b, float fa, float fb, float& pMin, float& pMax) {
-  float p1 = a*pTranslatedTriPoint1.x - b*pTranslatedTriPoint1.y;
-  float p2 = a*pTranslatedTriPoint2.x - b*pTranslatedTriPoint2.y;
-  if (p2 < p1) { pMin=p2; pMax=p1; } else { pMin=p1; pMax=p2; }
-  float rad = fa * 0.5f + fb * 0.5f;
-  if (pMin > rad || pMax < -rad) return true;
-  return false;
+void ColourVoxelGrid::clear() {
+  mVoxelCount = 0;
+  std::fill(mVoxelData.begin(), mVoxelData.end(), 0);
 }
 
-bool VoxelGrid::axistestZ0(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint1, float a, float b, float fa, float fb, float& pMin, float& pMax) {
-  float p0 = a*pTranslatedTriPoint0.x - b*pTranslatedTriPoint0.y;
-  float p1 = a*pTranslatedTriPoint1.x - b*pTranslatedTriPoint1.y;
-  if (p0 < p1) { pMin=p0; pMax=p1; } else { pMin=p1; pMax=p0; }
-  float rad = fa * 0.5f + fb * 0.5f;
-  if (pMin > rad || pMax < -rad) return true;
-  return false;
+void ColourVoxelGrid::insert(uint64_t pIndex, uint8_t pCol) {
+  if (pIndex >= mVolume) return;
+  uint8_t& v {mVoxelData.at(pIndex)};
+  if (v == 0 && pCol != 0) ++mVoxelCount;
+  else if (v != 0 && pCol == 0) --mVoxelCount;
+  v = pCol;
 }
 
-void VoxelGrid::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, Texture* pTex) {
-  const std::vector<Vertex>& verts {pMesh.getVertices()};
-  const std::vector<uint>& indices {pMesh.getIndices()};
-
-  for (uint i {0u}; i < pMesh.getTriCount(); ++i, ++*pTrisComplete) {
-    std::array<Vertex, 3> points;
-
-    bool xp {true}, xn {true};
-    bool yp {true}, yn {true};
-    bool zp {true}, zn {true};
-
-    for (uint8_t j = 0; j < 3; ++j) {
-      points[j] = verts[indices[i*3+j]];
-      points[j].pos = glm::vec3(pTransform * glm::vec4(points[j].pos, 1.f));
-      points[j].pos -= mOrigin;
-      xp = xp && points[j].pos.x > mResolution;
-      xn = xn && points[j].pos.x < 0;
-      yp = yp && points[j].pos.y > mResolution;
-      yn = yn && points[j].pos.y < 0;
-      zp = zp && points[j].pos.z > mResolution;
-      zn = zn && points[j].pos.z < 0;
-    }
-
-    // Check if all points are to one side
-    if (xp || xn || yp || yn || zp || zn) continue;
-
-    DDAvoxelizeTriangle(points, pOptions, pTex);
-  }
+void ColourVoxelGrid::voxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions) {
+  VMesh::voxelizeModel(pModel, pTrisComplete, pOptions, [this, &pModel, &pOptions](const Triangle& pTri, const glm::vec3& pPoint, uint pMatIndex){
+    glm::vec2 texCoord {computeTexCoord(pTri, pOptions.isMatrixBarycentric
+      ? matrixComputeBarycentric(pPoint, pTri)
+      : cramerComputeBarycentric(pPoint, pTri))};
+    uint8_t col = pOptions.isCreatePalette
+      ? this->mPalette->addColour(pModel.getDiffuseMap(pMatIndex).sample(texCoord), pOptions.addColourDistance2) + 1
+      : this->mPalette->getClosestColour(pModel.getDiffuseMap(pMatIndex).sample(texCoord)) + 1;
+    this->insert(zorder(pPoint), col);
+  });
 }
 
-void VoxelGrid::DDAvoxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions) {
-  glm::mat4 vertexTransform {1.f};
-  const uint& scaleRes {pOptions.scaleResolution == 0 ? mResolution : pOptions.scaleResolution};
-  // Create transformation matrix to fit model inside the grid
-  if (pOptions.scaleMode == ScaleMode::stretch)
-    vertexTransform = glm::scale(vertexTransform, glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin())) );
-  else if (pOptions.scaleMode == ScaleMode::proportional) {
-    glm::vec3 vec {glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin()))};
-    float v {std::min(vec.x, std::min(vec.y, vec.z))};
-    vertexTransform = glm::scale(vertexTransform, {v, v, v});
-  }
-  vertexTransform = glm::translate(vertexTransform, glm::vec3(0, 0, 0) - pModel.getAABBmin());
-  
-  // Voxelize all meshes of all nodes
-  for (uint i {0u}; i < pModel.getNumNodes(); ++i) {
-    ModelNode& node {pModel.getNode(i)};
-    for (uint mi: node.mMeshIndices) {
-      Mesh& m {pModel.getMesh(mi)};
-      Texture* t {pOptions.isBinary ? nullptr : &pModel.getDiffuseMap(m.getMatIndex())};
-      DDAvoxelizeMesh(m, vertexTransform * node.mTransform, pTrisComplete, pOptions, t);
-    }
-  }
+bool ColourVoxelGrid::isOctreeOctantAllSame(uint64_t pIndex, uint pSize) {
+  if (pSize <= 1) return true;
+  uint64_t d {getVoxel(pIndex)};
+  d &= d << 8;
+  d &= d << 16;
+  d &= d << 32;
+  uint64_t s {pIndex + static_cast<uint64_t>(pSize) * pSize * pSize};
+  for (uint64_t i {pIndex}; i < s; i += 8)
+    if (*reinterpret_cast<uint64_t*>(&mVoxelData.at(i)) != d) return false;
+  return true;
 }
 
-void VoxelGrid::writeToFile(std::string pPath) {
+void ColourVoxelGrid::writeToFile(std::string pPath) {
   pPath.append(".vmu");
 
   std::ofstream fout;
@@ -293,14 +181,14 @@ void VoxelGrid::writeToFile(std::string pPath) {
   std::array<uint8_t, 3> fileVersion {1,0,0};
   fout.write(reinterpret_cast<char*>(fileVersion.data()), 3);
 
-  writeMetaData(fout);
+  writeMetadata(fout);
 
   fout.write(reinterpret_cast<char*>(mVoxelData.data()), mVoxelData.size());
 
   fout.close();
 }
 
-void VoxelGrid::writeToFileCompressed(std::string pPath, CompressedVoxelData_t& compressedData) {
+void ColourVoxelGrid::writeToFileCompressed(std::string pPath, CompressedVoxelData_t& compressedData) {
   pPath.append(".vmc");
 
   std::ofstream fout;
@@ -312,7 +200,7 @@ void VoxelGrid::writeToFileCompressed(std::string pPath, CompressedVoxelData_t& 
   std::array<uint8_t, 3> fileVersion {1,0,0};
   fout.write(reinterpret_cast<char*>(fileVersion.data()), 3);
 
-  writeMetaData(fout);
+  writeMetadata(fout);
 
   uint32_t countsLen = compressedData.first.size();
   fout.write(reinterpret_cast<char*>(&countsLen), sizeof(uint32_t));
@@ -324,90 +212,112 @@ void VoxelGrid::writeToFileCompressed(std::string pPath, CompressedVoxelData_t& 
   fout.close();
 }
 
-void VoxelGrid::loadFromFile(const std::string& pPath) {
-  // Open file
-  std::ifstream fin;
-  fin.open(pPath, std::ios::binary | std::ios::in);
-  if (!fin.is_open()) throw std::runtime_error("Could not open input file");
-
-  std::string str;
-  std::getline(fin, str);
-  if (str != "VMESHU") throw std::invalid_argument("Invalid voxel grid file");
-  std::array<uint8_t, 3> fileVersion;
-  fin.read(reinterpret_cast<char*>(fileVersion.data()), 3);
-  if (fileVersion[0] == 1 && fileVersion[1] == 0 && fileVersion[2] == 0) throw std::invalid_argument("Invalid voxel grid file version");
-
-  readMetaData(fin);
-
-  init();
-  
-  // Load
-  fin.read(reinterpret_cast<char*>(mVoxelData.data()), mVolume);
-
-  fin.close();
-}
-
-void VoxelGrid::loadFromFileCompressed(const std::string& pPath) {
-  // Open file
-  std::ifstream fin;
-  fin.open(pPath, std::ios::binary | std::ios::in);
-  if (!fin.is_open()) throw std::runtime_error("Could not open input file");
-
-  std::string str;
-  std::getline(fin, str);
-  if (str != "VMESHC") throw std::invalid_argument("Invalid voxel grid file");
-  std::array<uint8_t, 3> fileVersion;
-  fin.read(reinterpret_cast<char*>(fileVersion.data()), 3);
-  if (fileVersion[0] == 1 && fileVersion[1] == 0 && fileVersion[2] == 0) throw std::invalid_argument("Invalid voxel grid file version");
-
-  readMetaData(fin);
-
-  // Read counts len
-  uint32_t countsLen;
-  fin.read(reinterpret_cast<char*>(&countsLen), sizeof(uint32_t));
-
-  init();
-
-  // Load
-  std::vector<uint8_t> values;
-  values.resize(countsLen);
-  fin.read(reinterpret_cast<char*>(values.data()), countsLen * sizeof(uint8_t));
-
-  std::vector<uint64_t> counts;
-  counts.resize(countsLen);
-  fin.read(reinterpret_cast<char*>(counts.data()), countsLen * sizeof(uint64_t));
-
-  uint64_t index = 0;
-  for (uint i = 0; i < countsLen; ++i) {
-    const uint8_t& value = values[i];
-    const uint64_t& count = counts[i];
-    if (value != 0) for (uint64_t j = 0; j < count; ++j) insert(index + j, value);
-    index += count;
-  }
-
-  fin.close();
-}
-
-void VoxelGrid::loadFromVoxFile(const std::filesystem::path& pPath) {
-  // Timer timer;
-
+void ColourVoxelGrid::loadFromFile(const std::filesystem::path& pPath) {
   // Open file
   std::ifstream fin;
   fin.open(pPath, std::ios::binary | std::ios::in | std::ios::ate);
   if (!fin.is_open()) throw std::runtime_error("Could not open input file");
-  std::streamsize bufferSize = fin.tellg();
+  std::streamsize bufferSize {fin.tellg()};
   fin.seekg(0, std::ios::beg);
-  std::vector<uint8_t> buffer(bufferSize);
-  if (!fin.read(reinterpret_cast<char*>(buffer.data()), bufferSize)) throw std::runtime_error("Could not read input file");
-  fin.close();
+
+  std::string str;
+  std::getline(fin, str);
+  if (str == "VMESHU") loadVMESHU(fin);
+  else if (str == "VMESHC") loadVMESHC(fin);
+  else loadVOX(fin, bufferSize);
+}
+
+CompressedVoxelData_t ColourVoxelGrid::generateCompressedVoxelData(std::atomic<uint64_t>* pVoxelsComplete) {
+  std::pair<std::vector<uint8_t>, std::vector<uint64_t>> counts;
+  uint64_t count = 0;
+  uint8_t value = 0;
+  for (uint8_t i: mVoxelData) {
+    if (i == value) {
+      ++count;
+      ++*pVoxelsComplete;
+      continue;
+    }
+    counts.first.push_back(value);
+    counts.second.push_back(count);
+    value = i;
+    count = 1;
+    ++*pVoxelsComplete;
+  }
+
+  if (value) {
+    counts.first.push_back(value);
+    counts.second.push_back(count);
+  }
+
+  return counts;
+}
+
+void ColourVoxelGrid::init(uint pResolution) {
+  mResolution = pResolution;
+  mResolution2 = mResolution * mResolution;
+  mVolume = static_cast<uint64_t>(mResolution2) * mResolution;
+  mMaxDepth = std::log2f(mResolution);
+  mVoxelData.resize(mVolume, 0);
+}
+
+void ColourVoxelGrid::loadVMESHU(std::ifstream& pFin) {
+  // Version
+  std::array<uint8_t, 3> fileVersion;
+  pFin.read(reinterpret_cast<char*>(fileVersion.data()), 3);
+  if (fileVersion[0] == 1 && fileVersion[1] == 0 && fileVersion[2] == 0) throw std::invalid_argument("Invalid voxel grid file version");
+  // Metadata
+  readMetadata(pFin);
+  init(mResolution);
+  // Load data
+  pFin.read(reinterpret_cast<char*>(mVoxelData.data()), mVolume);
+
+  pFin.close();
+}
+
+void ColourVoxelGrid::loadVMESHC(std::ifstream& pFin) {
+  // Version
+  std::array<uint8_t, 3> fileVersion;
+  pFin.read(reinterpret_cast<char*>(fileVersion.data()), 3);
+  if (fileVersion[0] == 1 && fileVersion[1] == 0 && fileVersion[2] == 0) throw std::invalid_argument("Invalid voxel grid file version");
+  // Metadata
+  readMetadata(pFin);
+  init(mResolution);
+  // Read counts len
+  uint32_t countsLen;
+  pFin.read(reinterpret_cast<char*>(&countsLen), sizeof(uint32_t));
+
+  // Load
+  std::vector<uint8_t> values;
+  values.resize(countsLen);
+  pFin.read(reinterpret_cast<char*>(values.data()), countsLen * sizeof(uint8_t));
+
+  std::vector<uint64_t> counts;
+  counts.resize(countsLen);
+  pFin.read(reinterpret_cast<char*>(counts.data()), countsLen * sizeof(uint64_t));
+
+  uint64_t index {0};
+  for (uint i {0}; i < countsLen; ++i) {
+    const uint8_t& value {values[i]};
+    const uint64_t& count {counts[i]};
+    if (value != 0) for (uint64_t j {0}; j < count; ++j) insert(index + j, value);
+    index += count;
+  }
+
+  pFin.close();
+}
+
+void ColourVoxelGrid::loadVOX(std::ifstream& pFin, const std::streamsize& pBufferSize) {
+  std::vector<uint8_t> buffer(pBufferSize);
+  if (!pFin.read(reinterpret_cast<char*>(buffer.data()), pBufferSize)) throw std::runtime_error("Could not read input file");
+  pFin.close();
 
   // Read data
   // const ogt_vox_scene* scene = ogt_vox_read_scene_with_flags(buffer.data(), bufferSize, k_read_scene_flags_groups);
-  const ogt_vox_scene* scene = ogt_vox_read_scene(buffer.data(), bufferSize);
+  const ogt_vox_scene* scene = ogt_vox_read_scene(buffer.data(), pBufferSize);
   buffer.clear();
 
   // Create palette
-  for (uint i = 1; i < 256; ++i) {
+  for (uint i {1}; i < 256; ++i) {
     glm::vec3 c;
     c.x = scene->palette.color[i].r / 255.f;
     c.y = scene->palette.color[i].g / 255.f;
@@ -464,7 +374,7 @@ void VoxelGrid::loadFromVoxFile(const std::filesystem::path& pPath) {
   maxPos -= minPos;
   for (mResolution = 1; mResolution < std::max(maxPos.x, std::max(maxPos.y, maxPos.z)); mResolution <<= 1) {}
   // std::println("Voxel grid using resolution: {}", mResolution);
-  init();
+  init(mResolution);
 
   // Combine instances
   // std::print("Combining instances [ 0 / {} ]", scene->num_instances);
@@ -503,47 +413,246 @@ void VoxelGrid::loadFromVoxFile(const std::filesystem::path& pPath) {
   // std::println("Loading vox file took: {}", timer.getTime());
 }
 
-void VoxelGrid::setLogStream(std::ostream* pStream, std::mutex* pMutex) {
-  if (!pMutex) mLogMutex = &mDefaultLogMutex;
-  else         mLogMutex = pMutex;
-  mLogStream = pStream;
+void ColourVoxelGrid::writeMetadata(std::ofstream& pFout) {
+  pFout.write(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
+  uint8_t paletteSize = mPalette->size();
+  pFout.write(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
+  pFout.write(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
 }
 
-void VoxelGrid::insert(uint64_t pIndex, uint8_t pCol) {
-  if (pIndex >= mVoxelData.size()) return;
-  uint8_t& v = mVoxelData.at(pIndex);
-  if (v == 0 && pCol != 0) ++mVoxelCount;
-  else if (v == 0 && pCol == 0) --mVoxelCount;
-  v = pCol;
+void ColourVoxelGrid::readMetadata(std::ifstream& pFin) {
+  pFin.read(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
+  uint8_t paletteSize;
+  pFin.read(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
+  for (uint i = 0; i < paletteSize; ++i) mPalette->addColour(Colour(ColourSpace::gamma, glm::vec3(0.f)), -1);
+  pFin.read(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
 }
 
-void VoxelGrid::insert(const glm::uvec3& pPos, uint8_t pCol) {
-  insert(zorder(pPos), pCol);
-}
+void VMesh::intersectVoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, const std::function<void(const Triangle&, const glm::vec3&, uint)>& pInsertFunc) {
+  const std::vector<Vertex>& verts = pMesh.getVertices();
+  const std::vector<uint>& indices = pMesh.getIndices();
 
-void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const VoxelizationOptions& pOptions, Texture* pTex) {
-  // Check if all points are the same
-  if (glm::floor(pVerts[0].pos) == glm::floor(pVerts[1].pos) && glm::floor(pVerts[0].pos) == glm::floor(pVerts[2].pos)) {
-
-    uint8_t col = 1;
-    if (pTex != nullptr) {
-      if (pOptions.isCreatePalette) col = mPalette->addColour(pTex->sample(pVerts[0].texCoord), pOptions.addColourDistance2) + 1;
-      else col = mPalette->getClosestColour(pTex->sample(pVerts[0].texCoord)) + 1;
+  for (uint i = 0; i < pMesh.getTriCount(); ++i, ++*pTrisComplete) { // Every triangle
+    Triangle tri;
+    // Add points to array
+    for (uint j = 0; j < 3; ++j) {
+      tri.verts[j] = verts[indices[i*3+j]];
+      tri.verts[j].pos = glm::vec3(pTransform * glm::vec4(tri.verts[j].pos, 1.f));
+      tri.verts[j].pos -= pOptions.origin;
     }
 
-    insert(glm::floor(pVerts[0].pos), col);
+    glm::vec3 minPoint = glm::min(tri.verts[0].pos, glm::min(tri.verts[1].pos, tri.verts[2].pos));
+    glm::vec3 maxPoint = glm::max(tri.verts[0].pos, glm::max(tri.verts[1].pos, tri.verts[2].pos));
+
+    minPoint = glm::floor(minPoint);
+    maxPoint = glm::ceil(maxPoint);
+
+    minPoint = glm::max(minPoint, glm::vec3(0));
+    maxPoint = glm::min(maxPoint, glm::vec3(pOptions.resolution));
+
+    for (glm::uvec3 pos = minPoint; pos.z <= maxPoint.z; ++pos.z) for (pos.y = minPoint.y; pos.y <= maxPoint.y; ++pos.y) for (pos.x = minPoint.x; pos.x <= maxPoint.x; ++pos.x) // Every block
+      // if (!queryVoxel(pos)) if (triangleBoxIntersect(points, glm::vec3(pos) + 0.5f)) insert(pos);
+      if (triangleBoxIntersect(tri, glm::vec3(pos) + 0.5f)) pInsertFunc(tri, pos, pMesh.getMatIndex());
+  }
+}
+
+bool VMesh::triangleBoxIntersect(const Triangle& pTri, const glm::vec3& pBoxOrigin) {
+  // Translate triangle so box is center o
+  glm::vec3 translatedTriPoint0 = pTri.verts[0].pos - pBoxOrigin;
+  glm::vec3 translatedTriPoint1 = pTri.verts[1].pos - pBoxOrigin;
+  glm::vec3 translatedTriPoint2 = pTri.verts[2].pos - pBoxOrigin;
+  // Compute triangle edges
+  glm::vec3 e0 = pTri.verts[1].pos - pTri.verts[0].pos;
+  glm::vec3 e1 = pTri.verts[2].pos - pTri.verts[1].pos;
+  glm::vec3 e2 = pTri.verts[0].pos - pTri.verts[2].pos;
+  glm::vec3 fe = glm::abs(e0);
+
+  float min, max;
+
+  if (axistestX01(translatedTriPoint0, translatedTriPoint2, e0.z, e0.y, fe.z, fe.y, min, max)) return false;
+  if (axistestY02(translatedTriPoint0, translatedTriPoint2, e0.z, e0.x, fe.z, fe.x, min, max)) return false;
+  if (axistestZ12(translatedTriPoint1, translatedTriPoint2, e0.y, e0.x, fe.y, fe.x, min, max)) return false;
+
+  fe = glm::abs(e1);
+
+  if (axistestX01(translatedTriPoint0, translatedTriPoint2, e1.z, e1.y, fe.z, fe.y, min, max)) return false;
+  if (axistestY02(translatedTriPoint0, translatedTriPoint2, e1.z, e1.x, fe.z, fe.x, min, max)) return false;
+  if (axistestZ0(translatedTriPoint0, translatedTriPoint1, e1.y, e1.x, fe.y, fe.x, min, max)) return false;
+
+  fe = glm::abs(e2);
+
+  if (axistestX2(translatedTriPoint0, translatedTriPoint1, e2.z, e2.y, fe.z, fe.y, min, max)) return false;
+  if (axistestY1(translatedTriPoint0, translatedTriPoint1, e2.z, e2.x, fe.z, fe.x, min, max)) return false;
+  if (axistestZ12(translatedTriPoint1, translatedTriPoint2, e2.y, e2.x, fe.y, fe.x, min, max)) return false;
+
+  // Test x
+  // findMinMax(translatedTriPoint0.x, translatedTriPoint1.x, translatedTriPoint2.x, min, max);
+  // if (min > 0.5f || max < -0.5f) return false;
+  // // Text y
+  // findMinMax(translatedTriPoint0.y, translatedTriPoint1.y, translatedTriPoint2.y, min, max);
+  // if (min > 0.5f || max < -0.5f) return false;
+  // // Test z
+  // findMinMax(translatedTriPoint0.z, translatedTriPoint1.z, translatedTriPoint2.z, min, max);
+  // if (min > 0.5f || max < -0.5f) return false;
+
+  // Test if the box intersects the plane of the triangle
+  glm::vec3 triNormal = glm::cross(e0, e1);
+  if (!planeBoxOverlap(triNormal, translatedTriPoint0)) return false;
+
+  return true; // Box and triangle overlap
+}
+
+bool VMesh::planeBoxOverlap(glm::vec3& pNormal, glm::vec3& pVert) {
+  glm::vec3 vmin, vmax;
+  float v;
+  for (uint8_t i = 0; i <= 2; ++i) {
+    v = pVert[i];
+    if (pNormal[i] > 0.0f) {
+      vmin[i] = -0.5f - v;
+      vmax[i] =  0.5f - v;
+    }
+    else {
+      vmin[i] =  0.5f - v;
+      vmax[i] = -0.5f - v;
+    }
+  }
+  if (glm::dot(pNormal, vmin) >  0.0f) return false;
+  if (glm::dot(pNormal, vmax) >= 0.0f) return true;
+
+  return false;
+}
+
+void VMesh::findMinMax(float& a, float& b, float& c, float& pMin, float& pMax) {
+  pMin = pMax = a;
+  if (b < pMin) pMin = b;
+  if (b > pMax) pMax = b;
+  if (c < pMin) pMin = c;
+  if (c > pMax) pMax = c;
+}
+
+bool VMesh::axistestX01(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint2, float a, float b, float fa, float fb, float& pMin, float& pMax) {
+  float p0 = a*pTranslatedTriPoint0.y - b*pTranslatedTriPoint0.z;
+  float p2 = a*pTranslatedTriPoint2.y - b*pTranslatedTriPoint2.z;
+  if (p0 < p2) { pMin=p0; pMax=p2; } else { pMin=p2; pMax=p0; }
+  float rad = fa * 0.5f + fb * 0.5f;
+  if (pMin > rad || pMax < -rad) return true;
+  return false;
+}
+
+bool VMesh::axistestX2(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint1, float a, float b, float fa, float fb, float& pMin, float& pMax) {
+  float p0 = a*pTranslatedTriPoint0.y - b*pTranslatedTriPoint0.z;
+  float p1 = a*pTranslatedTriPoint1.y - b*pTranslatedTriPoint1.z;
+  if (p0 < p1) { pMin=p0; pMax=p1; } else { pMin=p1; pMax=p0; }
+  float rad = fa * 0.5f + fb * 0.5f;
+  if (pMin > rad || pMax < -rad) return true;
+  return false;
+}
+
+bool VMesh::axistestY02(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint2, float a, float b, float fa, float fb, float& pMin, float& pMax) {
+  float p0 = -a*pTranslatedTriPoint0.x + b*pTranslatedTriPoint0.z;
+  float p2 = -a*pTranslatedTriPoint2.x + b*pTranslatedTriPoint2.z;
+  if (p0 < p2) { pMin=p0; pMax=p2; } else { pMin=p2; pMax=p0; }
+  float rad = fa * 0.5f + fb * 0.5f;
+  if (pMin > rad || pMax < -rad) return true;
+  return false;
+}
+
+bool VMesh::axistestY1(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint1, float a, float b, float fa, float fb, float& pMin, float& pMax) {
+  float p0 = -a*pTranslatedTriPoint0.x + b*pTranslatedTriPoint0.z;
+  float p1 = -a*pTranslatedTriPoint1.x + b*pTranslatedTriPoint1.z;
+  if (p0 < p1) { pMin=p0; pMax=p1; } else { pMin=p1; pMax=p0; }
+  float rad = fa * 0.5f + fb * 0.5f;
+  if (pMin > rad || pMax < -rad) return true;
+  return false;
+}
+
+bool VMesh::axistestZ12(const glm::vec3& pTranslatedTriPoint1, const glm::vec3& pTranslatedTriPoint2, float a, float b, float fa, float fb, float& pMin, float& pMax) {
+  float p1 = a*pTranslatedTriPoint1.x - b*pTranslatedTriPoint1.y;
+  float p2 = a*pTranslatedTriPoint2.x - b*pTranslatedTriPoint2.y;
+  if (p2 < p1) { pMin=p2; pMax=p1; } else { pMin=p1; pMax=p2; }
+  float rad = fa * 0.5f + fb * 0.5f;
+  if (pMin > rad || pMax < -rad) return true;
+  return false;
+}
+
+bool VMesh::axistestZ0(const glm::vec3& pTranslatedTriPoint0, const glm::vec3& pTranslatedTriPoint1, float a, float b, float fa, float fb, float& pMin, float& pMax) {
+  float p0 = a*pTranslatedTriPoint0.x - b*pTranslatedTriPoint0.y;
+  float p1 = a*pTranslatedTriPoint1.x - b*pTranslatedTriPoint1.y;
+  if (p0 < p1) { pMin=p0; pMax=p1; } else { pMin=p1; pMax=p0; }
+  float rad = fa * 0.5f + fb * 0.5f;
+  if (pMin > rad || pMax < -rad) return true;
+  return false;
+}
+
+void VMesh::DDAvoxelizeMesh(Mesh& pMesh, const glm::mat4& pTransform, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, const std::function<void(const Triangle&, const glm::vec3&, uint)>& pInsertFunc) {
+  const std::vector<Vertex>& verts {pMesh.getVertices()};
+  const std::vector<uint>& indices {pMesh.getIndices()};
+
+  for (uint i {0u}; i < pMesh.getTriCount(); ++i, ++*pTrisComplete) {
+    Triangle tri;
+
+    bool xp {true}, xn {true};
+    bool yp {true}, yn {true};
+    bool zp {true}, zn {true};
+
+    for (uint8_t j = 0; j < 3; ++j) {
+      tri.verts[j] = verts[indices[i*3+j]];
+      tri.verts[j].pos = glm::vec3(pTransform * glm::vec4(tri.verts[j].pos, 1.f));
+      tri.verts[j].pos -= pOptions.origin;
+      xp = xp && tri.verts[j].pos.x > pOptions.resolution;
+      xn = xn && tri.verts[j].pos.x < 0;
+      yp = yp && tri.verts[j].pos.y > pOptions.resolution;
+      yn = yn && tri.verts[j].pos.y < 0;
+      zp = zp && tri.verts[j].pos.z > pOptions.resolution;
+      zn = zn && tri.verts[j].pos.z < 0;
+    }
+
+    // Check if all points are to one side
+    if (xp || xn || yp || yn || zp || zn) continue;
+
+    DDAvoxelizeTriangle(pMesh.getMatIndex(), tri, pOptions, pInsertFunc);
+  }
+}
+
+void VMesh::voxelizeModel(Model& pModel, std::atomic<uint64_t>* pTrisComplete, const VoxelizationOptions& pOptions, const std::function<void(const Triangle&, const glm::vec3&, uint)>& pInsertFunc) {
+  glm::mat4 vertexTransform {1.f};
+  const uint& scaleRes {pOptions.scaleResolution == 0 ? pOptions.resolution : pOptions.scaleResolution};
+  // Create transformation matrix to fit model inside the grid
+  if (pOptions.scaleMode == ScaleMode::stretch)
+    vertexTransform = glm::scale(vertexTransform, glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin())) );
+  else if (pOptions.scaleMode == ScaleMode::proportional) {
+    glm::vec3 vec {glm::vec3(scaleRes-1, scaleRes-1, scaleRes-1) / (pModel.getAABBmax() + (glm::vec3(0, 0, 0) - pModel.getAABBmin()))};
+    float v {std::min(vec.x, std::min(vec.y, vec.z))};
+    vertexTransform = glm::scale(vertexTransform, {v, v, v});
+  }
+  vertexTransform = glm::translate(vertexTransform, glm::vec3(0, 0, 0) - pModel.getAABBmin());
+  
+  // Voxelize all meshes of all nodes
+  for (uint i {0u}; i < pModel.getNumNodes(); ++i) {
+    ModelNode& node {pModel.getNode(i)};
+    for (uint m: node.mMeshIndices) {
+      if (pOptions.isTribox) intersectVoxelizeMesh(pModel.getMesh(m), vertexTransform * node.mTransform, pTrisComplete, pOptions, pInsertFunc);
+      else DDAvoxelizeMesh(pModel.getMesh(m), vertexTransform * node.mTransform, pTrisComplete, pOptions, pInsertFunc);
+    }
+  }
+}
+
+void VMesh::DDAvoxelizeTriangle(uint pMatIndex, Triangle& pTri, const VoxelizationOptions& pOptions, const std::function<void(const Triangle&, const glm::vec3&, uint)>& pInsertFunc) {
+  // Check if all points are the same
+  if (glm::floor(pTri.verts[0].pos) == glm::floor(pTri.verts[1].pos) && glm::floor(pTri.verts[0].pos) == glm::floor(pTri.verts[2].pos)) {
+    pInsertFunc(pTri, glm::floor(pTri.verts[0].pos), pMatIndex);
     return;
   }
 
   // Find dominant axis
-  glm::vec3 minPoint = glm::min(pVerts[0].pos, glm::min(pVerts[1].pos, pVerts[2].pos));
-  glm::vec3 maxPoint = glm::max(pVerts[0].pos, glm::max(pVerts[1].pos, pVerts[2].pos));
+  glm::vec3 minPoint = glm::min(pTri.verts[0].pos, glm::min(pTri.verts[1].pos, pTri.verts[2].pos));
+  glm::vec3 maxPoint = glm::max(pTri.verts[0].pos, glm::max(pTri.verts[1].pos, pTri.verts[2].pos));
   glm::vec3 boxSize = maxPoint - minPoint;
 
-  glm::vec3 normal = glm::cross(pVerts[1].pos - pVerts[0].pos, pVerts[2].pos - pVerts[0].pos);
-  glm::vec3 absNormal = glm::abs(normal);
+  pTri.normal = glm::cross(pTri.verts[1].pos - pTri.verts[0].pos, pTri.verts[2].pos - pTri.verts[0].pos);
 
   uint8_t dominantAxisIndex = 0;
+  // using abs normal doesnt work sometimes
   // if ((absNormal.x <= absNormal.y) && (absNormal.x <= absNormal.z))      dominantAxisIndex = 0;
   // else if ((absNormal.y <= absNormal.x) && (absNormal.y <= absNormal.z)) dominantAxisIndex = 1;
   // else if ((absNormal.z <= absNormal.x) && (absNormal.z <= absNormal.y)) dominantAxisIndex = 2;
@@ -555,25 +664,24 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
   nonDominantAxisIndices[1] = (dominantAxisIndex + 2) % 3;
 
   // Sort by dominant axis
-  if (pVerts[0].pos[dominantAxisIndex] > pVerts[1].pos[dominantAxisIndex]) std::swap(pVerts[0], pVerts[1]);
-  if (pVerts[1].pos[dominantAxisIndex] > pVerts[2].pos[dominantAxisIndex]) std::swap(pVerts[1], pVerts[2]);
-  if (pVerts[0].pos[dominantAxisIndex] > pVerts[1].pos[dominantAxisIndex]) std::swap(pVerts[0], pVerts[1]);
+  if (pTri.verts[0].pos[dominantAxisIndex] > pTri.verts[1].pos[dominantAxisIndex]) std::swap(pTri.verts[0], pTri.verts[1]);
+  if (pTri.verts[1].pos[dominantAxisIndex] > pTri.verts[2].pos[dominantAxisIndex]) std::swap(pTri.verts[1], pTri.verts[2]);
+  if (pTri.verts[0].pos[dominantAxisIndex] > pTri.verts[1].pos[dominantAxisIndex]) std::swap(pTri.verts[0], pTri.verts[1]);
 
   // Calculate direction and inverse for lines
-  glm::vec3 lhDir = pVerts[2].pos - pVerts[0].pos;
+  glm::vec3 lhDir = pTri.verts[2].pos - pTri.verts[0].pos;
   glm::vec3 lhDirInv = 1.f/lhDir;
 
-  glm::vec3 lmDir = pVerts[1].pos - pVerts[0].pos;
+  glm::vec3 lmDir = pTri.verts[1].pos - pTri.verts[0].pos;
   glm::vec3 lmDirInv = 1.f/lmDir;
 
-  glm::vec3 mhDir = pVerts[2].pos - pVerts[1].pos;
+  glm::vec3 mhDir = pTri.verts[2].pos - pTri.verts[1].pos;
   glm::vec3 mhDirInv = 1.f/mhDir;
-
-  Triangle tri { pVerts, normal, absNormal, glm::mat3(1.f) };
 
   // Calculate barycentric matrix
   if (pOptions.isMatrixBarycentric) {
-    const glm::vec3& A { pVerts[0].pos }, B { pVerts[1].pos }, C { pVerts[2].pos };
+    glm::vec3 absNormal {glm::abs(pTri.normal)};
+    const glm::vec3& A { pTri.verts[0].pos }, B { pTri.verts[1].pos }, C { pTri.verts[2].pos };
     glm::vec2 a2d, b2d, c2d, p2d;
     if (absNormal.x >= absNormal.y && absNormal.x >= absNormal.z) {
       a2d = glm::vec2(A.y, A.z); b2d = glm::vec2(B.y, B.z); c2d = glm::vec2(C.y, C.z);
@@ -582,7 +690,7 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
     } else {
       a2d = glm::vec2(A.x, A.y); b2d = glm::vec2(B.x, B.y); c2d = glm::vec2(C.x, C.y);
     }
-    tri.barycentricMat = glm::inverse(glm::mat3(
+    pTri.barycentricMat = glm::inverse(glm::mat3(
       glm::vec3(a2d.x, a2d.y, 1.0f),
       glm::vec3(b2d.x, b2d.y, 1.0f),
       glm::vec3(c2d.x, c2d.y, 1.0f)
@@ -590,15 +698,11 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
   }
 
   // Iterate over along the dominant axis traversing between the two lines
-  for (float dominantAxisValue = std::max(0.f, pVerts[0].pos[dominantAxisIndex]); dominantAxisValue <= std::min(static_cast<float>(mResolution), pVerts[2].pos[dominantAxisIndex]); ++dominantAxisValue) {
-    glm::vec3* l1Dir = &lmDir;
-    glm::vec3* l1DirInv = &lmDirInv;
-    glm::vec3* l2Dir = &lhDir;
-    glm::vec3* l2DirInv = &lhDirInv;
-    if ((pVerts[1].pos[dominantAxisIndex] < dominantAxisValue) || (lmDir[dominantAxisIndex] == 0)) {
-      l1Dir = &mhDir;
-      l1DirInv = &mhDirInv;
-    }
+  for (float dominantAxisValue = std::max(0.f, pTri.verts[0].pos[dominantAxisIndex]); dominantAxisValue <= std::min(static_cast<float>(pOptions.resolution), pTri.verts[2].pos[dominantAxisIndex]); ++dominantAxisValue) {
+    glm::vec3& l1Dir {((pTri.verts[1].pos[dominantAxisIndex] < dominantAxisValue) || (lmDir[dominantAxisIndex] == 0)) ? mhDir : lmDir};
+    glm::vec3& l1DirInv {((pTri.verts[1].pos[dominantAxisIndex] < dominantAxisValue) || (lmDir[dominantAxisIndex] == 0)) ? mhDirInv : lmDirInv};
+    glm::vec3& l2Dir {lhDir};
+    glm::vec3& l2DirInv {lhDirInv};
 
     glm::vec2 l1Pos;
     glm::vec2 l2Pos;
@@ -607,16 +711,16 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
     
     // L2
     // Normal plane
-    float t = (dominantAxisValue - pVerts[0].pos[dominantAxisIndex]) * (*l2DirInv)[dominantAxisIndex];
-    glm::vec2 l2Posa = glm::vec2(pVerts[0].pos[nonDominantAxisIndices[0]], pVerts[0].pos[nonDominantAxisIndices[1]]) // Origin
-                      + t * glm::vec2((*l2Dir)[nonDominantAxisIndices[0]], (*l2Dir)[nonDominantAxisIndices[1]]);
+    float t = (dominantAxisValue - pTri.verts[0].pos[dominantAxisIndex]) * l2DirInv[dominantAxisIndex];
+    glm::vec2 l2Posa = glm::vec2(pTri.verts[0].pos[nonDominantAxisIndices[0]], pTri.verts[0].pos[nonDominantAxisIndices[1]]) // Origin
+                      + t * glm::vec2(l2Dir[nonDominantAxisIndices[0]], l2Dir[nonDominantAxisIndices[1]]);
     // Next plane
-    t = (std::min(dominantAxisValue + 1, pVerts[2].pos[dominantAxisIndex]) - pVerts[0].pos[dominantAxisIndex]) * (*l2DirInv)[dominantAxisIndex];
-    glm::vec2 l2Posb = glm::vec2(pVerts[0].pos[nonDominantAxisIndices[0]], pVerts[0].pos[nonDominantAxisIndices[1]]) // Origin
-                      + t * glm::vec2((*l2Dir)[nonDominantAxisIndices[0]], (*l2Dir)[nonDominantAxisIndices[1]]);
+    t = (std::min(dominantAxisValue + 1, pTri.verts[2].pos[dominantAxisIndex]) - pTri.verts[0].pos[dominantAxisIndex]) * l2DirInv[dominantAxisIndex];
+    glm::vec2 l2Posb = glm::vec2(pTri.verts[0].pos[nonDominantAxisIndices[0]], pTri.verts[0].pos[nonDominantAxisIndices[1]]) // Origin
+                      + t * glm::vec2(l2Dir[nonDominantAxisIndices[0]], l2Dir[nonDominantAxisIndices[1]]);
 
-    if ((pVerts[1].pos[dominantAxisIndex] >= dominantAxisValue) && (pVerts[1].pos[dominantAxisIndex] <= dominantAxisValue + 1)) {
-      l1Pos = glm::vec2(pVerts[1].pos[nonDominantAxisIndices[0]], pVerts[1].pos[nonDominantAxisIndices[1]]);
+    if ((pTri.verts[1].pos[dominantAxisIndex] >= dominantAxisValue) && (pTri.verts[1].pos[dominantAxisIndex] <= dominantAxisValue + 1)) {
+      l1Pos = glm::vec2(pTri.verts[1].pos[nonDominantAxisIndices[0]], pTri.verts[1].pos[nonDominantAxisIndices[1]]);
 
       // Choose which has the greatest length
       if (glm::length(l2Posa - l1Pos) >= glm::length(l2Posb - l1Pos)) l2Pos = l2Posa;
@@ -625,13 +729,13 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
     else {
       // L1
       // Normal plane
-      t = (dominantAxisValue - pVerts[1].pos[dominantAxisIndex]) * (*l1DirInv)[dominantAxisIndex];
-      glm::vec2 l1Posa = glm::vec2(pVerts[1].pos[nonDominantAxisIndices[0]], pVerts[1].pos[nonDominantAxisIndices[1]]) // Origin
-                        + t * glm::vec2((*l1Dir)[nonDominantAxisIndices[0]], (*l1Dir)[nonDominantAxisIndices[1]]);
+      t = (dominantAxisValue - pTri.verts[1].pos[dominantAxisIndex]) * l1DirInv[dominantAxisIndex];
+      glm::vec2 l1Posa = glm::vec2(pTri.verts[1].pos[nonDominantAxisIndices[0]], pTri.verts[1].pos[nonDominantAxisIndices[1]]) // Origin
+                        + t * glm::vec2(l1Dir[nonDominantAxisIndices[0]], l1Dir[nonDominantAxisIndices[1]]);
       // Next plane
-      t = (std::min(dominantAxisValue + 1, pVerts[2].pos[dominantAxisIndex]) - pVerts[1].pos[dominantAxisIndex]) * (*l1DirInv)[dominantAxisIndex];
-      glm::vec2 l1Posb = glm::vec2(pVerts[1].pos[nonDominantAxisIndices[0]], pVerts[1].pos[nonDominantAxisIndices[1]]) // Origin
-                        + t * glm::vec2((*l1Dir)[nonDominantAxisIndices[0]], (*l1Dir)[nonDominantAxisIndices[1]]);
+      t = (std::min(dominantAxisValue + 1, pTri.verts[2].pos[dominantAxisIndex]) - pTri.verts[1].pos[dominantAxisIndex]) * l1DirInv[dominantAxisIndex];
+      glm::vec2 l1Posb = glm::vec2(pTri.verts[1].pos[nonDominantAxisIndices[0]], pTri.verts[1].pos[nonDominantAxisIndices[1]]) // Origin
+                        + t * glm::vec2(l1Dir[nonDominantAxisIndices[0]], l1Dir[nonDominantAxisIndices[1]]);
 
       // Choose which has the greatest length
       if (glm::length(l2Posa - l1Posa) >= glm::length(l2Posb - l1Posa)) l2Pos = l2Posa;
@@ -643,12 +747,12 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
 
     // TODO: This could be optimized by mixing it in rahter than just doing it after
     uint index = 4;
-    if ((pVerts[0].pos[dominantAxisIndex] >= dominantAxisValue) && (pVerts[0].pos[dominantAxisIndex] <= dominantAxisValue + 1))
+    if ((pTri.verts[0].pos[dominantAxisIndex] >= dominantAxisValue) && (pTri.verts[0].pos[dominantAxisIndex] <= dominantAxisValue + 1))
       index = 0;
-    if ((pVerts[2].pos[dominantAxisIndex] >= dominantAxisValue) && (pVerts[2].pos[dominantAxisIndex] <= dominantAxisValue + 1))
+    if ((pTri.verts[2].pos[dominantAxisIndex] >= dominantAxisValue) && (pTri.verts[2].pos[dominantAxisIndex] <= dominantAxisValue + 1))
       index = 2;
     if (index != 4) {
-      glm::vec2 v2(pVerts[index].pos[nonDominantAxisIndices[0]], pVerts[index].pos[nonDominantAxisIndices[1]]);
+      glm::vec2 v2(pTri.verts[index].pos[nonDominantAxisIndices[0]], pTri.verts[index].pos[nonDominantAxisIndices[1]]);
       if (glm::length(l2Pos - v2) >= glm::length(l2Pos - l1Pos))      l1Pos = v2;
       else if (glm::length(l1Pos - v2) >= glm::length(l1Pos - l2Pos)) l2Pos = v2;
     }
@@ -656,100 +760,11 @@ void VoxelGrid::DDAvoxelizeTriangle(std::array<Vertex, 3> pVerts, const Voxeliza
     glm::vec2 dir = l2Pos - l1Pos; // Dir from l1 to l2 intersection pPoints
     glm::vec2 dirInv = 1.f/dir;
     
-    drawLine2(dominantAxisIndex, dominantAxisValue, l1Pos, l2Pos, dir, dirInv, pOptions, pTex, tri);
+    drawLine2(dominantAxisIndex, dominantAxisValue, l1Pos, l2Pos, dir, dirInv, pOptions, pTri, pMatIndex, pInsertFunc);
   }
 }
 
-bool VoxelGrid::isOctreeOctantAllSame(const uint64_t& pIndex, uint pSize) {
-  if (pSize <= 1) return true;
-  uint64_t d = queryVoxelData(pIndex);
-  d &= d << 8;
-  d &= d << 16;
-  d &= d << 32;
-  uint64_t s = pIndex + pSize * pSize * pSize;
-  for (uint64_t i = pIndex; i < s; i += 8)
-    if (*reinterpret_cast<uint64_t*>(&mVoxelData.at(i)) != d) return false;
-  return true;
-}
-
-uint64_t VoxelGrid::getVoxelCount() {
-  return mVoxelCount;
-}
-
-uint64_t VoxelGrid::getVolume() {
-  return mVolume;
-}
-
-uint VoxelGrid::getResolution() {
-  return mResolution;
-}
-
-float VoxelGrid::getMaxDepth() {
-  return mMaxDepth;
-}
-
-uint8_t VoxelGrid::queryVoxelData(uint64_t pIndex) {
-  return mVoxelData.at(pIndex);
-}
-
-uint8_t VoxelGrid::queryVoxelData(const glm::uvec3& pPos) {
-  return queryVoxelData(zorder(pPos));
-}
-
-const std::vector<uint8_t>& VoxelGrid::getVoxelData() {
-  return mVoxelData;
-}
-
-CompressedVoxelData_t VoxelGrid::generateCompressedVoxelData(std::atomic<uint64_t>* pVoxelsComplete) {
-  std::pair<std::vector<uint8_t>, std::vector<uint64_t>> counts;
-  uint64_t count = 0;
-  uint8_t value = 0;
-  for (uint8_t i: mVoxelData) {
-    if (i == value) {
-      ++count;
-      ++*pVoxelsComplete;
-      continue;
-    }
-    counts.first.push_back(value);
-    counts.second.push_back(count);
-    value = i;
-    count = 1;
-    ++*pVoxelsComplete;
-  }
-
-  if (value) {
-    counts.first.push_back(value);
-    counts.second.push_back(count);
-  }
-
-  return counts;
-}
-
-void VoxelGrid::init() {
-  uint64_t res = mResolution;
-  mResolution2 = res * res;
-  mVolume = mResolution2 * res;
-  mMaxDepth = std::log2f(mResolution);
-
-  mVoxelData.resize(mVolume, 0);
-}
-
-void VoxelGrid::writeMetaData(std::ofstream& pFout) {
-  pFout.write(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
-  uint8_t paletteSize = mPalette->size();
-  pFout.write(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
-  pFout.write(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
-}
-
-void VoxelGrid::readMetaData(std::ifstream& pFin) {
-  pFin.read(reinterpret_cast<char*>(&mResolution), sizeof(uint32_t));
-  uint8_t paletteSize;
-  pFin.read(reinterpret_cast<char*>(&paletteSize), sizeof(uint8_t));
-  for (uint i = 0; i < paletteSize; ++i) mPalette->addColour(Colour(ColourSpace::gamma, glm::vec3(0.f)), -1);
-  pFin.read(reinterpret_cast<char*>(&mVoxelCount), sizeof(uint64_t));
-}
-
-glm::vec3 VoxelGrid::computeBarycentricMatrix(const glm::vec3& pPoint, const Triangle& pTri) {
+glm::vec3 VMesh::matrixComputeBarycentric(const glm::vec3& pPoint, const Triangle& pTri) {
   glm::vec2 p2d;
   if (pTri.absNormal.x >= pTri.absNormal.y && pTri.absNormal.x >= pTri.absNormal.z) {
     p2d = glm::vec2(pPoint.y, pPoint.z);
@@ -763,7 +778,7 @@ glm::vec3 VoxelGrid::computeBarycentricMatrix(const glm::vec3& pPoint, const Tri
   return barycentric;
 }
 
-glm::vec3 VoxelGrid::computeBarycentricCramer(const glm::vec3& pPoint, const Triangle& pTri) {
+glm::vec3 VMesh::cramerComputeBarycentric(const glm::vec3& pPoint, const Triangle& pTri) {
   const glm::vec3& a { pTri.verts[0].pos }, b { pTri.verts[1].pos }, c { pTri.verts[2].pos };
   glm::vec3 v0 { c - a }, v1 { b - a }, v2 { pPoint - a };
 
@@ -805,39 +820,26 @@ glm::vec3 VoxelGrid::computeBarycentricCramer(const glm::vec3& pPoint, const Tri
   return barycentric;
 }
 
-glm::vec2 VoxelGrid::computeTexCoord(const glm::vec3& pPoint, const Triangle& pTri, bool pIsMatrixBarycentric) {
-  glm::vec3 barycentric { pIsMatrixBarycentric ? computeBarycentricMatrix(pPoint, pTri) : computeBarycentricCramer(pPoint, pTri) };
+glm::vec2 VMesh::computeTexCoord(const Triangle& pTri, const glm::vec3& pBarycentric) {
   glm::vec2 texCoord;
-  texCoord = barycentric.x * pTri.verts[0].texCoord;
-  texCoord += barycentric.y * pTri.verts[1].texCoord;
-  texCoord += barycentric.z * pTri.verts[2].texCoord;
+  texCoord = pBarycentric.x * pTri.verts[0].texCoord;
+  texCoord += pBarycentric.y * pTri.verts[1].texCoord;
+  texCoord += pBarycentric.z * pTri.verts[2].texCoord;
   return texCoord;
 }
 
-uint8_t VoxelGrid::sample(const glm::vec3& pPoint, const Triangle& pTri, const VoxelizationOptions& pOptions, Texture* pTex) {
-  uint8_t col {1};
-  if (pTex != nullptr) {
-    glm::vec2 texCoord { computeTexCoord(pPoint, pTri, pOptions.isMatrixBarycentric) };
-    Colour sample { pTex->sample(texCoord) };
-    // if (sample.w == 0.f) return 0;
-    if (pOptions.isCreatePalette) col = mPalette->addColour(sample, pOptions.addColourDistance2) + 1;
-    else col = mPalette->getClosestColour(sample) + 1;
-  }
-  return col;
-}
-
-void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, const glm::vec2& pStart, const glm::vec2& pEnd, const glm::vec2& pDir, const glm::vec2& pDirInv, const VoxelizationOptions& pOptions, Texture* pTex, const Triangle& pTri) {
+void VMesh::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, const glm::vec2& pStart, const glm::vec2& pEnd, const glm::vec2& pDir, const glm::vec2& pDirInv, const VoxelizationOptions& pOptions, const Triangle& pTri, uint pMatIndex, const std::function<void(const Triangle&, const glm::vec3&, uint)>& pInsertFunc) {
   // std::println("Started drawLine2");
   glm::vec3 v { toVec3(pDominantAxisValue, pStart.x, pStart.y, pDominantAxisIndex) };
 
-  insert(v, sample(v, pTri, pOptions, pTex));
+  pInsertFunc(pTri, v, pMatIndex);
 
   glm::vec2 voxelPos { glm::floor(pStart) };
 
   while (  voxelPos != glm::floor(pEnd) &&
-         !(voxelPos.x > mResolution && pDir.x > 0) &&
+         !(voxelPos.x > pOptions.resolution && pDir.x > 0) &&
          !(voxelPos.x < 0 && pDir.x < 0) &&
-         !(voxelPos.y > mResolution && pDir.y > 0) &&
+         !(voxelPos.y > pOptions.resolution && pDir.y > 0) &&
          !(voxelPos.y < 0 && pDir.y < 0)) {
     // std::println("voxelPos:{} ({}, {}), l1Pos: ({}, {}), l2pos: ({}, {}), signDirInv: ({}, {})", voxelPos.x, voxelPos.y, pStart.x, pStart.y, pEnd.x, pEnd.y, glm::sign(pDirInv.x), glm::sign(pDirInv.y));
     float plane1 { voxelPos.x + std::max(0.f, glm::sign(pDirInv.x)) };
@@ -846,7 +848,7 @@ void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, 
     if (plane1 == pEnd.x && plane2 == pEnd.y) { // If the destination point lies exactly on the planes we increment both x and y
       voxelPos += glm::sign(pDirInv);
       v = voxelPos == glm::floor(pEnd) ? toVec3(pDominantAxisValue, pEnd.x, pEnd.y, pDominantAxisIndex) : toVec3(pDominantAxisValue, voxelPos.x, voxelPos.y, pDominantAxisIndex);
-      insert(v, sample(v, pTri, pOptions, pTex));
+      pInsertFunc(pTri, v, pMatIndex);
       break;
     }
     
@@ -857,7 +859,7 @@ void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, 
     else         voxelPos.y += glm::sign(pDirInv.y);
 
     v = voxelPos == glm::floor(pEnd) ? toVec3(pDominantAxisValue, pEnd.x, pEnd.y, pDominantAxisIndex) : toVec3(pDominantAxisValue, voxelPos.x, voxelPos.y, pDominantAxisIndex);
-    insert(v, sample(v, pTri, pOptions, pTex));
+    pInsertFunc(pTri, v, pMatIndex);
   }
 
   // std::println("Started");
@@ -889,40 +891,11 @@ void VoxelGrid::drawLine2(uint8_t pDominantAxisIndex, float pDominantAxisValue, 
   // std::println("Finished");
 }
 
-// TODO: This function needs to somehow take the non dominant axis indices to avoid recalculation
-glm::vec3 VoxelGrid::toVec3(float a, float b, float c, uint8_t pDominantAxisIndex) {
+glm::vec3 VMesh::toVec3(float a, float b, float c, uint8_t pDominantAxisIndex) {
   glm::vec3 v;
   v[pDominantAxisIndex] = a;
   v[(pDominantAxisIndex + 1) % 3] = b;
   v[(pDominantAxisIndex + 2) % 3] = c;
   return v;
-}
-
-uint64_t VoxelGrid::zorder(const glm::uvec3& pPos) {
-  uint64_t x = pPos.x, y = pPos.y, z = pPos.z;
-  static const uint64_t B[] = {0x00000000FF0000FF, 0x000000F00F00F00F,
-                               0x00000C30C30C30C3, 0X0000249249249249};
-  static const int S[] =  {16, 8, 4, 2}; 
-  static const uint64_t maxInput = 65536;
-
-  // if ((x >= maxInput) || (y >= maxInput) || (z >= maxInput)) throw std::runtime_error("zorder too large");
-
-  x = (x | (x << S[0])) & B[0];
-  x = (x | (x << S[1])) & B[1];
-  x = (x | (x << S[2])) & B[2];
-  x = (x | (x << S[3])) & B[3];
-
-  y = (y | (y << S[0])) & B[0];
-  y = (y | (y << S[1])) & B[1];
-  y = (y | (y << S[2])) & B[2];
-  y = (y | (y << S[3])) & B[3];
-
-  z = (z | (z <<  S[0])) & B[0];
-  z = (z | (z <<  S[1])) & B[1];
-  z = (z | (z <<  S[2])) & B[2];
-  z = (z | (z <<  S[3])) & B[3];
-
-  uint64_t result = x | (y << 1) | (z << 2);
-  return result;
 }
 

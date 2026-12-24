@@ -19,9 +19,9 @@ namespace VMesh {
     Texture(const aiTexture* pTex, const std::array<aiTextureMapMode, 3>& pMapModes);
     Texture(const Colour& pColour);
 
-    Colour sample(glm::vec2 pTexCoord);
+    Colour sample(glm::vec2 pTexCoord) const;
 
-    const std::string& getPath();
+    const std::string& getPath() const { return mPath; }
 
     void release();
   private:

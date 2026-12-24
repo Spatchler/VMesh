@@ -48,6 +48,6 @@ namespace VMesh {
 
     glm::vec3 mAABBMin, mAABBMax;
 
-    uint mTriCount = 0;
+    uint mTriCount {0u};
   };
 }

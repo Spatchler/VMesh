@@ -6,7 +6,7 @@ Model::Model(const std::string& pPath) {
   load(pPath);
 }
 
-void Model::load(const std::string& pPath, bool pShouldLoadTexture) {
+void Model::load(const std::string& pPath, bool pShouldLoadMaterials) {
   Assimp::Importer importer;
 
   // const aiScene* scene = importer.ReadFile(pPath, aiProcessPreset_TargetRealtime_Quality | aiProcess_Triangulate);
@@ -17,11 +17,15 @@ void Model::load(const std::string& pPath, bool pShouldLoadTexture) {
 
   mDirectory = pPath.substr(0, pPath.find_last_of('/'));
 
-  loadMaterials(scene);
+  if (pShouldLoadMaterials) loadMaterials(scene);
+  else mDiffuseMaps.emplace_back(Colour(ColourSpace::gamma, glm::vec3(1,1,1)));
 
   mMeshes.reserve(scene->mNumMeshes);
   for (uint i = 0; i < scene->mNumMeshes; ++i)
     processMesh(scene->mMeshes[i], scene);
+
+  // Set mat index back to 0 if we havent loaded the materials, i could have just not set it in the first place
+  if (!pShouldLoadMaterials) for (Mesh& m: mMeshes) m.setMatIndex(0);
 
   processNode(scene->mRootNode, scene, glm::mat4(1.f));
 
